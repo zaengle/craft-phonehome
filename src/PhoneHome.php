@@ -131,8 +131,7 @@ class PhoneHome extends BasePlugin
      */
     private function warnAboutRemovedSettings(): void
     {
-        $fileConfig = Craft::$app->getConfig()->getConfigFromFile('phonehome');
-        $removed = Settings::removedSettingsIn(is_array($fileConfig) ? $fileConfig : []);
+        $removed = Settings::removedSettingsIn($this->getSettings()->getFileConfig());
 
         if ($removed === []) {
             return;

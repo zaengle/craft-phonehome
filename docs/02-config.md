@@ -9,7 +9,11 @@ The plugin can be configured either via its settings page in the Craft control p
 The config file supports the following keys:
 
 - `token` - a shared, secret, token that will be used to authenticate requests to the Phone Home API. Use a random string of at least 32 characters, such as the output of `openssl rand -hex 32`. Set it as a reference to an environment variable, `'$PHONEHOME_TOKEN'`, in single quotes, rather than reading the variable with `getenv()`. The plugin resolves the reference when it checks a request, and the control panel never displays a token that is set in the config file. If the variable is unset, the site has no token and rejects every request.
-- `additionalEnvKeys` - an array of environment keys to include in the API response. These keys will be added to the `meta` section of the response, allowing you to send custom site-specific or environment-specific data to the Phone Home service.
+- `additionalEnvKeys` - an array of environment keys to include in the API response. These keys will be added to the `meta` section of the response, allowing you to send custom site-specific or environment-specific data to the Phone Home service. This setting is read only from `config/phonehome.php`. A value whose name Craft considers sensitive is masked, and credentials and query strings are stripped from URL values, so a connection string does not leak its password.
+
+`additionalEnvKeys` and `verification` are config-file only. A value saved through the control panel or project config is ignored, because these settings decide what the site reports, and that should only be changeable by someone with access to the code.
+
+The `backupExcludeTables` and `backupExcludePatterns` settings were removed in 1.9.0, and the plugin no longer changes database backups in any way. If your config file still sets them, they are ignored, the tables they named are included in full, and the plugin log warns about it once a day. Remove them from `config/phonehome.php`.
 
 Example:
 
@@ -23,8 +27,6 @@ return [
 ];
 ```
 - `allowPhpInfo` - set to `true` to let an API request ask for the expanded `phpinfo()` output with `expandPhpInfo`. It is off by default, and it can only be set in `config/phonehome.php`; there is no control panel setting for it. Even when it is on, the sections that carry the environment, server variables and request headers are never reported.
-
-The `backupExcludeTables` and `backupExcludePatterns` settings were removed in 1.9.0, and the plugin no longer changes database backups in any way. If your config file still sets them, they are ignored, the tables they named are included in full, and the plugin log warns about it once a day. Remove them from `config/phonehome.php`.
 
 ## Queue status check thresholds
 

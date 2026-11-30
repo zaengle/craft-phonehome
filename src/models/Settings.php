@@ -35,6 +35,16 @@ class Settings extends Model
     ];
 
     /**
+     * @var string[] Array settings read only from `config/phonehome.php`. Their public properties
+     * remain so that existing config files still load, but nothing reads the properties directly.
+     * See getFileOnlySetting().
+     */
+    public const FILE_ONLY_SETTINGS = [
+        'additionalEnvKeys',
+        'verification',
+    ];
+
+    /**
      * @var string[] These settings were supported by earlier versions and are ignored now. They are listed so
      * that a config file still setting them can be warned about. See removedSettingsIn().
      */
@@ -52,11 +62,16 @@ class Settings extends Model
     public int|string $queueDelayedWarningThreshold = 20;
     public int|string $queuePendingCriticalThreshold = 50;
     public int|string $queuePendingWarningThreshold = 20;
+    /**
+     * @var string[] Environment variables to report in `meta`. This setting is read only from the
+     * config file, and the values it reports are redacted.
+     */
     public array $additionalEnvKeys = [];
 
     /**
      * @var array<mixed> Opt-in deployment-verification definitions, normalised by the Verification
      * service before they reach the report. Left empty, the site reports verification as disabled.
+     * This setting is read only from the config file.
      */
     public array $verification = [];
 
@@ -114,20 +129,6 @@ class Settings extends Model
     }
 
     /**
-     * Returns the removed settings that a config file still sets.
-     *
-     * @param array<string, mixed> $fileConfig
-     * @return list<string>
-     */
-    public static function removedSettingsIn(array $fileConfig): array
-    {
-        return array_values(array_filter(
-            self::REMOVED_SETTINGS,
-            fn(string $name) => array_key_exists($name, $fileConfig),
-        ));
-    }
-
-    /**
      * Returns the contents of `config/phonehome.php`, resolved for the current environment.
      *
      * Some settings are honoured only when they come from this file, because Craft saves plugin
@@ -145,6 +146,48 @@ class Settings extends Model
         }
 
         return $this->fileConfig;
+    }
+
+    /**
+     * Returns an array setting that is honoured only from the config file. A value saved through the
+     * control panel or project config is ignored, because Craft lets any settings POST assign these
+     * properties even though the settings page has no field for them.
+     *
+     * @param string $name One of FILE_ONLY_SETTINGS
+     * @return array<mixed>
+     */
+    public function getFileOnlySetting(string $name): array
+    {
+        if (!in_array($name, self::FILE_ONLY_SETTINGS, true)) {
+            throw new \InvalidArgumentException("$name is not a config-file-only setting.");
+        }
+
+        return self::fileOnlyValue($this->getFileConfig(), $name);
+    }
+
+    /**
+     * @param array<string, mixed> $fileConfig
+     * @return array<mixed>
+     */
+    public static function fileOnlyValue(array $fileConfig, string $name): array
+    {
+        $value = $fileConfig[$name] ?? [];
+
+        return is_array($value) ? $value : [];
+    }
+
+    /**
+     * Returns the removed settings that a config file still sets.
+     *
+     * @param array<string, mixed> $fileConfig
+     * @return list<string>
+     */
+    public static function removedSettingsIn(array $fileConfig): array
+    {
+        return array_values(array_filter(
+            self::REMOVED_SETTINGS,
+            fn(string $name) => array_key_exists($name, $fileConfig),
+        ));
     }
 
     /**

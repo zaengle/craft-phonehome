@@ -21,6 +21,9 @@ return [
 //    // Absolute, or relative to @root. Leave unset to search @root and up to three parents.
 //    'npmPath' => 'frontend',
 //
+//    // Environment variables to report in the API's `meta` section. This and the `verification`
+//    // setting are read only from this file.
+//    // Sensitive-looking values are masked, and credentials are stripped from URLs.
 //    'additionalEnvKeys' => [
 //        'MY_CUSTOM_ENV_KEY',
 //    ],

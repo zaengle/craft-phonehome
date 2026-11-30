@@ -47,7 +47,7 @@ X-Auth-Token: your-token-here
 
 ### Additional Environment Variables
 
-You can configure the plugin to include additional environment variables in the API response by setting `additionalEnvKeys` in your `config/phonehome.php`:
+You can configure the plugin to include additional environment variables in the API response by setting `additionalEnvKeys` in your `config/phonehome.php`. This setting is read only from the config file, never from the control panel:
 
 ```php
 return [
@@ -60,7 +60,7 @@ return [
 ];
 ```
 
-These values will be included in the `meta` section of the API response, making it easy to include deployment-specific information alongside the standard system metrics.
+These values will be included in the `meta` section of the API response, making it easy to include deployment-specific information alongside the standard system metrics. A value whose name looks sensitive is masked, and credentials are stripped from URL values.
 
 ## Extensibility
 

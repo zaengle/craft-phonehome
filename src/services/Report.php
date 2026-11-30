@@ -204,7 +204,11 @@ class Report extends Component
     {
         $meta = [];
 
-        foreach (PhoneHome::$plugin->getSettings()->additionalEnvKeys as $key) {
+        foreach (PhoneHome::$plugin->getSettings()->getFileOnlySetting('additionalEnvKeys') as $key) {
+            if (!is_string($key) || trim($key) === '') {
+                continue;
+            }
+
             $key = trim($key);
             $value = App::env($key);
             if ($value !== null) {
@@ -212,7 +216,34 @@ class Report extends Component
             }
         }
 
+        return $this->redactMeta($meta);
+    }
+
+    /**
+     * Redacts the additional environment values before they are reported. Values whose name looks
+     * sensitive are masked the way Craft masks them elsewhere, and credentials are stripped from
+     * URL values, because a connection string is rarely stored under a name that looks secret.
+     *
+     * @param array<string, mixed> $meta
+     * @return array<string, mixed>
+     */
+    public function redactMeta(array $meta): array
+    {
+        foreach ($meta as $key => $value) {
+            $value = $this->redactIfSensitive((string)$key, $value);
+            $meta[$key] = is_string($value) ? $this->stripUrlCredentials($value) : $value;
+        }
+
         return $meta;
+    }
+
+    /**
+     * Masks a value whose name Craft considers sensitive. Overridable so the redaction can be
+     * exercised without a booted Craft application.
+     */
+    protected function redactIfSensitive(string $key, mixed $value): mixed
+    {
+        return Craft::$app->getSecurity()->redactIfSensitive($key, $value);
     }
 
     /**
@@ -560,7 +591,7 @@ class Report extends Component
     protected function getRevisionInfo(): array
     {
         try {
-            $verification = PhoneHome::$plugin->getSettings()->verification;
+            $verification = PhoneHome::$plugin->getSettings()->getFileOnlySetting('verification');
             $env = $verification['revisionEnv'] ?? null;
             $file = $verification['revisionFile'] ?? null;
 
