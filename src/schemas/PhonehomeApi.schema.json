@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "title": "Phone Home API Response Schema",
   "description": "Schema for the Phone Home API response (output of Report::getInfo() method)",
   "definitions": {
@@ -16,14 +16,14 @@
             "string",
             "null"
           ],
-          "description": "The declared version constraint from package.json, with any user:password@ credentials stripped from URL constraints, or null if the value could not be processed"
+          "description": "The declared version constraint from package.json, with any user:password@ credentials and query string stripped from URL constraints, or null if the value could not be processed"
         },
         "version": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The version resolved from package-lock.json, with any user:password@ credentials stripped, or null when the lockfile is absent, is not parsed, or does not list the package"
+          "description": "The version resolved from package-lock.json, with any user:password@ credentials and URL query string stripped, or null when the lockfile is absent, is not parsed, or does not list the package"
         }
       }
     }
@@ -354,7 +354,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "The Craft CMS aliases"
+              "description": "The Craft CMS aliases. An absolute path inside the project root is given relative to it, and any other absolute path is given as \"(outside project root)\"."
             }
           }
         }

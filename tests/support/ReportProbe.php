@@ -13,6 +13,9 @@ class ReportProbe extends Report
     /** @var string[] */
     public array $loggedErrors = [];
 
+    /** @var list<array{string, mixed}> The key and value of every redactIfSensitive() call. */
+    public array $redactCalls = [];
+
     /** Stands in for the npmPath plugin setting, which needs a booted Craft application to read. */
     public ?string $npmPath = null;
 
@@ -42,6 +45,21 @@ class ReportProbe extends Report
     protected function getConfiguredNpmPath(): ?string
     {
         return $this->npmPath;
+    }
+
+    /**
+     * Stands in for Craft's Security::redactIfSensitive(), which needs a booted application. It
+     * masks values whose name contains one of a few of Craft's default sensitive keywords.
+     */
+    protected function redactIfSensitive(string $key, mixed $value): mixed
+    {
+        $this->redactCalls[] = [$key, $value];
+
+        if (is_string($value) && preg_match('/key|pass|secret|token/i', $key) === 1) {
+            return str_repeat('•', strlen($value));
+        }
+
+        return $value;
     }
 
     protected function logError(string $message): void

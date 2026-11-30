@@ -1,5 +1,21 @@
 # Release Notes for Craft Phone Home Plugin
 
+## [1.9.0] - 2026-11-30
+
+This release hardens how the plugin authenticates requests and what it reports, and removes backup exclusions. The API schema moves to 1.7.0.
+
+- The API token is compared in constant time. A site with no token configured now rejects every request, and an empty header never matches.
+- Outside dev mode, every failed authentication returns 404, including a wrong token. Dev mode keeps descriptive 401 responses.
+- A token entered on the settings page must be at least 32 characters. Shorter tokens already in use keep working, and the plugin logs a warning on each request.
+- The settings page no longer displays a token set in `config/phonehome.php`. The docs now recommend `'token' => '$PHONEHOME_TOKEN'`. On Craft 4, a reference to an unset variable now counts as no token instead of making the variable's name the token.
+- npm URL values lose their query string as well as their credentials, and the fragment is kept so git refs survive.
+- Alias values no longer include absolute server paths. A path inside the project root is given relative to it, and any other is given as `(outside project root)`.
+- The plugin token, Craft's `securityKey` and the database password are redacted wherever they appear in the report.
+- Backup exclusions are removed, and the plugin no longer changes database backups. The `backupExcludeTables` and `backupExcludePatterns` settings are ignored with a once-a-day warning, and the `backup_exclusions` report field is gone. This removal is a deliberate exception to the rule that removing a field needs a major version, because the field was never in the schema and the dashboard is the only consumer.
+- `expandPhpInfo` is honoured only when `allowPhpInfo` is `true` in `config/phonehome.php`. The sections that carry the environment, server variables and request headers are never included.
+- `additionalEnvKeys` and `verification` are read only from `config/phonehome.php`. Values in `meta` are redacted.
+- The example callers now reference the `1.9.0` tag.
+
 ## [1.8.5] - 2026-10-14
 
 This release lets a site keep its Cloudflare Access service token in Phone Home rather than in its repository, and lets the runner reach a plugin API that Cloudflare would otherwise challenge. The plugin itself and its API are unchanged, so the API schema stays at 1.6.0.

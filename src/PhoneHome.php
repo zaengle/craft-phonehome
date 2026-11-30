@@ -11,7 +11,6 @@ use yii\base\Event;
 use yii\base\Exception;
 use zaengle\phonehome\events\RegisterStatusChecksEvent;
 use zaengle\phonehome\models\Settings;
-use zaengle\phonehome\services\DatabaseExport;
 use zaengle\phonehome\services\Report;
 use zaengle\phonehome\services\Verification;
 use zaengle\phonehome\statuschecks\QueueStatusCheck;
@@ -19,7 +18,6 @@ use zaengle\phonehome\traits\HasOwnLogFile;
 
 /**
  * @property  Settings $settings
- * @property-read DatabaseExport $databaseExport
  * @property-read Report $report
  * @property-read Verification $verification
  * @method    Settings getSettings()
@@ -68,7 +66,7 @@ class PhoneHome extends BasePlugin
 
         $this->attachEventHandlers();
 
-        $this->databaseExport->register();
+        $this->warnAboutRemovedSettings();
 
         self::info('PhoneHome plugin initialized');
     }
@@ -77,7 +75,6 @@ class PhoneHome extends BasePlugin
     {
         return [
             'components' => [
-                'databaseExport' => DatabaseExport::class,
                 'report' => Report::class,
                 'verification' => Verification::class,
             ],
@@ -121,6 +118,37 @@ class PhoneHome extends BasePlugin
 
         if (!file_exists($configTarget)) {
             copy($configSource, $configTarget);
+        }
+    }
+
+    /**
+     * Warns when the config file still sets a setting this version no longer supports.
+     *
+     * The backup exclusion settings used to keep table data out of `craft db/backup`. They are
+     * ignored now, so a site that relied on them is dumping those tables in full again, and nothing
+     * else would say so. The warning is written at most once a day, so that a cron running
+     * `craft queue/run` every minute, or a busy site, does not fill the log with it.
+     */
+    private function warnAboutRemovedSettings(): void
+    {
+        $removed = Settings::removedSettingsIn($this->getSettings()->getFileConfig());
+
+        if ($removed === []) {
+            return;
+        }
+
+        try {
+            // add() only succeeds when the key is absent, so one request a day gets to write.
+            $due = Craft::$app->getCache()->add('phonehome:removed-settings-warning', true, 86400);
+        } catch (\Throwable) {
+            $due = true;
+        }
+
+        if ($due) {
+            self::warning(sprintf(
+                'config/phonehome.php sets %s, which Phone Home no longer supports. The plugin no longer changes database backups, so those tables are included in full.',
+                implode(' and ', $removed),
+            ));
         }
     }
 

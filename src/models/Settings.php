@@ -5,6 +5,7 @@ namespace zaengle\phonehome\models;
 use Craft;
 use craft\base\Model;
 use craft\helpers\App;
+use zaengle\phonehome\helpers\TokenCheck;
 
 /**
  * PhoneHome Plugin Settings Model
@@ -33,6 +34,25 @@ class Settings extends Model
         'queuePendingWarningThreshold',
     ];
 
+    /**
+     * @var string[] Array settings read only from `config/phonehome.php`. Their public properties
+     * remain so that existing config files still load, but nothing reads the properties directly.
+     * See getFileOnlySetting().
+     */
+    public const FILE_ONLY_SETTINGS = [
+        'additionalEnvKeys',
+        'verification',
+    ];
+
+    /**
+     * @var string[] These settings were supported by earlier versions and are ignored now. They are listed so
+     * that a config file still setting them can be warned about. See removedSettingsIn().
+     */
+    public const REMOVED_SETTINGS = [
+        'backupExcludeTables',
+        'backupExcludePatterns',
+    ];
+
     // Public Properties
     // =========================================================================
     public ?string $token = null;
@@ -42,26 +62,18 @@ class Settings extends Model
     public int|string $queueDelayedWarningThreshold = 20;
     public int|string $queuePendingCriticalThreshold = 50;
     public int|string $queuePendingWarningThreshold = 20;
+    /**
+     * @var string[] Environment variables to report in `meta`. This setting is read only from the
+     * config file, and the values it reports are redacted.
+     */
     public array $additionalEnvKeys = [];
 
     /**
      * @var array<mixed> Opt-in deployment-verification definitions, normalised by the Verification
      * service before they reach the report. Left empty, the site reports verification as disabled.
+     * This setting is read only from the config file.
      */
     public array $verification = [];
-
-    /**
-     * @var string[] Tables whose data `craft db/backup` should leave out. Exact names, with or
-     * without the table prefix, or Craft's `{{%name}}` tokens. The table's structure is still
-     * dumped, so it restores empty rather than missing.
-     */
-    public array $backupExcludeTables = [];
-
-    /**
-     * @var string[] Wildcard patterns selecting tables to leave out, where `*` matches any run of
-     * characters. Useful for form plugins, which spread submission data across per-form tables.
-     */
-    public array $backupExcludePatterns = [];
 
     /**
      * @var string|null Directory holding the npm package.json, when it is not where the plugin would
@@ -70,10 +82,16 @@ class Settings extends Model
      */
     public ?string $npmPath = null;
 
+    /**
+     * @var array<string, mixed>|null The plugin's config file, read once per request.
+     */
+    private ?array $fileConfig = null;
+
     public function rules(): array
     {
         return [
             [['token'], 'required'],
+            [['token'], 'validateToken'],
             [self::THRESHOLD_ATTRIBUTES, 'validateThreshold'],
         ];
     }
@@ -110,9 +128,124 @@ class Settings extends Model
         }
     }
 
+    /**
+     * Returns the contents of `config/phonehome.php`, resolved for the current environment.
+     *
+     * Some settings are honoured only when they come from this file, because Craft saves plugin
+     * settings by assigning every public property from the posted values. Anything read through the
+     * model can therefore be set by a control panel POST, even when the settings page shows no field
+     * for it. The config file is the one source that only someone with access to the code can change.
+     *
+     * @return array<string, mixed>
+     */
+    public function getFileConfig(): array
+    {
+        if ($this->fileConfig === null) {
+            $config = Craft::$app->getConfig()->getConfigFromFile('phonehome');
+            $this->fileConfig = is_array($config) ? $config : [];
+        }
+
+        return $this->fileConfig;
+    }
+
+    /**
+     * Returns an array setting that is honoured only from the config file. A value saved through the
+     * control panel or project config is ignored, because Craft lets any settings POST assign these
+     * properties even though the settings page has no field for them.
+     *
+     * @param string $name One of FILE_ONLY_SETTINGS
+     * @return array<mixed>
+     */
+    public function getFileOnlySetting(string $name): array
+    {
+        if (!in_array($name, self::FILE_ONLY_SETTINGS, true)) {
+            throw new \InvalidArgumentException("$name is not a config-file-only setting.");
+        }
+
+        return self::fileOnlyValue($this->getFileConfig(), $name);
+    }
+
+    /**
+     * @param array<string, mixed> $fileConfig
+     * @return array<mixed>
+     */
+    public static function fileOnlyValue(array $fileConfig, string $name): array
+    {
+        $value = $fileConfig[$name] ?? [];
+
+        return is_array($value) ? $value : [];
+    }
+
+    /**
+     * Returns the removed settings that a config file still sets.
+     *
+     * @param array<string, mixed> $fileConfig
+     * @return list<string>
+     */
+    public static function removedSettingsIn(array $fileConfig): array
+    {
+        return array_values(array_filter(
+            self::REMOVED_SETTINGS,
+            fn(string $name) => array_key_exists($name, $fileConfig),
+        ));
+    }
+
+    /**
+     * Whether a request may ask for the expanded phpinfo() output. Off unless `allowPhpInfo` is set
+     * to `true` in the config file. There is deliberately no control panel setting for it.
+     */
+    public function getAllowPhpInfo(): bool
+    {
+        return self::phpInfoAllowed($this->getFileConfig());
+    }
+
+    /**
+     * @param array<string, mixed> $fileConfig
+     */
+    public static function phpInfoAllowed(array $fileConfig): bool
+    {
+        return ($fileConfig['allowPhpInfo'] ?? false) === true;
+    }
+
+    /**
+     * Requires a literal token to be long enough to resist guessing. A `$VAR` reference is checked
+     * for shape only. Short tokens already in use are still accepted at request time, with a
+     * warning, so this only stops a weak token from being saved.
+     *
+     * A token set in `config/phonehome.php` is not checked here. The settings page cannot edit it,
+     * so an error would only stop the other settings from being saved; the request-time warning
+     * covers that case instead.
+     */
+    public function validateToken(string $attribute): void
+    {
+        if ($this->tokenSetInConfigFile()) {
+            return;
+        }
+
+        $error = TokenCheck::settingsError($this->$attribute);
+
+        if ($error !== null) {
+            $this->addError($attribute, Craft::t('phonehome', $error));
+        }
+    }
+
+    /**
+     * Whether the token comes from `config/phonehome.php` rather than from the settings page.
+     */
+    protected function tokenSetInConfigFile(): bool
+    {
+        $config = Craft::$app->getConfig()->getConfigFromFile('phonehome');
+
+        return is_array($config) && array_key_exists('token', $config);
+    }
+
+    /**
+     * Returns the resolved token, or null when none is usable. See TokenCheck::normaliseConfigured()
+     * for why an unresolved `$VAR` reference counts as no token.
+     */
     public function getToken(): ?string
     {
-        return App::parseEnv($this->token);
+        return TokenCheck::normaliseConfigured(App::parseEnv($this->token), $this->token);
     }
 
     /**

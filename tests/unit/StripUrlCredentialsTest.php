@@ -59,6 +59,30 @@ class StripUrlCredentialsTest extends TestCase
                 'https://user:pass@host/a@b/x.tgz',
                 'https://host/a@b/x.tgz',
             ],
+            'the query string is removed' => [
+                'https://host/pkg.tgz?token=abc',
+                'https://host/pkg.tgz',
+            ],
+            'the query string is removed and the fragment kept' => [
+                'git+https://host/repo.git?access_token=abc#v1.2.3',
+                'git+https://host/repo.git#v1.2.3',
+            ],
+            'credentials and the query string are both removed' => [
+                'https://user:pass@host/pkg.tgz?token=abc',
+                'https://host/pkg.tgz',
+            ],
+            'a git ref in the fragment is untouched' => [
+                'git+https://host/repo.git#v1.2.3',
+                'git+https://host/repo.git#v1.2.3',
+            ],
+            'a question mark inside the fragment is kept' => [
+                'git+https://host/repo.git#semver:^1.2?x',
+                'git+https://host/repo.git#semver:^1.2?x',
+            ],
+            'a question mark outside a URL is untouched' => [
+                'file:../local?',
+                'file:../local?',
+            ],
         ];
     }
 

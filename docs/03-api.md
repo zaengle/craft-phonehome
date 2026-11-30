@@ -28,16 +28,17 @@ Major/minor/patch versions will always be reflected in the plugin release versio
 - Only `GET` requests are accepted by the `/actions/phonehome/schema` endpoint.
 - Requests must include the correct Bearer token in a `x-auth-token` header.
 - Requests must accept JSON responses.
-- A request with no token is answered with 404 Not Found outside dev mode, so that the endpoint does not advertise itself, and with 401 Unauthorized in dev mode.
-- A request with a wrong token is answered with 401 Unauthorized in every mode.
+- Outside dev mode, every request that fails authentication is answered with 404 Not Found. A missing token, a wrong token and a site with no token configured all get the same answer, so the endpoint does not reveal that the plugin is installed.
+- In dev mode, the same failures are answered with 401 Unauthorized and a message that says which check failed.
+- A site with no token configured rejects every request. An empty header never matches.
 
-If you are checking a site from outside, a 404 without a token is the expected answer, not a sign that the API is broken. Send any token, even a wrong one: a 401 shows the endpoint is live.
+If you are checking a site from outside, a 404 is the expected answer to any request without the right token, and it is not a sign that the API is broken. Check the token first, or turn on dev mode in a local environment to see which check failed.
 
 ### Request Options
 
 When making a request to the `/actions/phonehome/api` endpoint, you can include the following options in the request body:
 
-- `expandPhpInfo` (boolean): When set to `true`, the response will include detailed PHP information in the `system.php.info` field. This can be useful for debugging or for gathering comprehensive information about the PHP environment. Default is `false`.
+- `expandPhpInfo` (boolean): When set to `true`, the response includes detailed PHP information in the `system.php.info` field. This is honoured only on a site whose `config/phonehome.php` sets `allowPhpInfo` to `true`. Everywhere else the parameter is ignored, exactly as if it had not been sent, and `system.php.info` is `null`. Even when it is allowed, the `Environment`, `PHP Variables`, `Apache Environment` and `HTTP Headers Information` sections are never included. Default is `false`.
 
 ## API Schema
 
@@ -381,8 +382,10 @@ The site verification runner waits for the commit when the environment reports o
                 }
             ],
             "aliases": {
-                "@app": "/home/forge/staging.zaengle.com/releases/20250717153057/src/vendor/craftcms/cms/src",
-                "@appicons": "/home/forge/staging.zaengle.com/releases/20250717153057/src/vendor/craftcms/cms/src/icons/solid",
+                "@app": "vendor/craftcms/cms/src",
+                "@appicons": "vendor/craftcms/cms/src/icons/solid",
+                "@web": "https://example.com",
+                "@tmp": "(outside project root)",
                 // ... other aliases
             }
         },
@@ -510,3 +513,17 @@ a package the project declares itself.
 
 Credentials are stripped from URL constraints and resolved versions, so a `https://user:password@host/...`
 value is reported as `https://host/...`. The conventional `git@` SSH user is preserved.
+The query string is removed from URL values as well, because private registries often carry an access token
+there. The fragment is kept, so a git dependency such as `git+https://host/repo.git#v1.2.3` still names its ref.
+
+### Redaction
+
+The report never includes an absolute server path in `system.craft.aliases`. An alias that points inside the
+project root is given relative to it, and one that points anywhere else is given as `(outside project root)`.
+A value starting with `/` outside the project root is left as it is only when the alias is named as a URL, which
+means `@web` or any alias ending in `Url`, such as `@uploadsUrl` pointing at `/uploads`. Every other such value is
+treated as a server path and given as `(outside project root)`.
+
+As a last line of defence, any string anywhere in the report that contains the plugin token, Craft's
+`securityKey` or the database password has that value replaced with `[redacted]`. Secrets shorter than eight
+characters are skipped, so that a trivial value cannot corrupt unrelated parts of the report.

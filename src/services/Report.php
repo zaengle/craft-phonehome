@@ -13,6 +13,7 @@ use craft\models\UpdateRelease;
 use OutOfBoundsException;
 use RequirementsChecker;
 use Throwable;
+use yii\base\Arrayable;
 use yii\base\Component;
 use zaengle\phonehome\enums\NpmStatus;
 use zaengle\phonehome\events\RegisterStatusChecksEvent;
@@ -59,9 +60,31 @@ class Report extends Component
      */
     public const MAX_ROW_FORMAT_TABLES = 25;
 
+    /**
+     * @var int Secrets shorter than this are not redacted by the report-wide backstop, because
+     * replacing a short string everywhere it occurs would corrupt unrelated values.
+     */
+    public const REDACT_MIN_SECRET_LENGTH = 8;
+
+    /**
+     * @var string This is what an absolute alias path outside the project root is reported as.
+     */
+    public const OUTSIDE_ROOT = '(outside project root)';
+
+    /**
+     * @var string[] These phpinfo() sections are never reported, because they carry the process
+     * environment, the server variables or the request's own headers, including the auth token.
+     */
+    public const PHPINFO_DROPPED_SECTIONS = [
+        'Environment',
+        'PHP Variables',
+        'Apache Environment',
+        'HTTP Headers Information',
+    ];
+
     public function getInfo(bool $expandPhpInfo = false): array
     {
-        return [
+        $report = [
             'api_version' => PhoneHome::getApiVersion(),
             'build_id' => Craft::$app->config->general->buildId,
             'timestamp' => date('c'),
@@ -82,15 +105,110 @@ class Report extends Component
             'status_checks' => $this->getStatusChecks(),
             'verification' => PhoneHome::$plugin->verification->getManifest(),
             'verification_coverage' => PhoneHome::$plugin->verification->getCoverage(),
-            'backup_exclusions' => $this->getBackupExclusionInfo(),
         ];
+
+        return $this->redactKnownSecrets($report, $this->knownSecrets());
+    }
+
+    /**
+     * The secrets this site holds that must never appear in a report, whatever section they leak
+     * through. Overridable so the redaction can be exercised without a booted Craft application.
+     *
+     * @return list<string|null>
+     */
+    protected function knownSecrets(): array
+    {
+        $secrets = [PhoneHome::$plugin->getSettings()->getToken()];
+
+        try {
+            $secrets[] = Craft::$app->getConfig()->getGeneral()->securityKey;
+            $secrets[] = Craft::$app->getConfig()->getDb()->password;
+        } catch (Throwable $e) {
+            $this->logError('Could not read the secrets to redact: ' . $e->getMessage());
+        }
+
+        return array_map(fn($secret) => is_string($secret) ? $secret : null, $secrets);
+    }
+
+    /**
+     * Replaces every occurrence of a known secret in the report's string values with `[redacted]`.
+     *
+     * This is a backstop behind the redaction each section already does, for a secret that turns up
+     * somewhere nobody expected, such as an alias, an environment value or a status check's meta.
+     * Secrets shorter than REDACT_MIN_SECRET_LENGTH are ignored, so a trivial value such as an empty
+     * or one-word database password cannot mangle unrelated parts of the report.
+     *
+     * @param array<mixed> $report
+     * @param array<string|null> $secrets
+     * @return array<mixed>
+     */
+    public function redactKnownSecrets(array $report, array $secrets): array
+    {
+        $secrets = array_values(array_unique(array_filter(
+            $secrets,
+            fn($secret) => is_string($secret) && strlen($secret) >= self::REDACT_MIN_SECRET_LENGTH,
+        )));
+
+        if ($secrets === []) {
+            return $report;
+        }
+
+        // phpinfo() values are read from its HTML output, where a secret appears entity-encoded, and
+        // phpInfo() then turns `&#039;` into a space. Those spellings are redacted too.
+        foreach ($secrets as $secret) {
+            $encoded = htmlspecialchars($secret, ENT_QUOTES);
+            $secrets[] = $encoded;
+            $secrets[] = str_replace('&#039;', ' ', $encoded);
+        }
+
+        $secrets = array_values(array_unique($secrets));
+
+        // Longest first, so a secret that contains another is replaced whole.
+        usort($secrets, fn(string $a, string $b) => strlen($b) <=> strlen($a));
+
+        return $this->redactValue($report, $secrets);
+    }
+
+    /**
+     * @param string[] $secrets
+     */
+    private function redactValue(mixed $value, array $secrets): mixed
+    {
+        if (is_string($value)) {
+            return str_replace($secrets, '[redacted]', $value);
+        }
+
+        if (is_array($value)) {
+            foreach ($value as $key => $item) {
+                $value[$key] = $this->redactValue($item, $secrets);
+            }
+
+            return $value;
+        }
+
+        // Plain objects are how the report forces an empty map to encode as {} rather than [], so
+        // they are walked and rebuilt as objects. Models are walked through the same toArray() the
+        // JSON encoder would call, so the encoded output keeps its shape.
+        if ($value instanceof \stdClass) {
+            return (object)$this->redactValue(get_object_vars($value), $secrets);
+        }
+
+        if ($value instanceof Arrayable) {
+            return $this->redactValue($value->toArray(), $secrets);
+        }
+
+        return $value;
     }
 
     protected function getMetaInfo(): array
     {
         $meta = [];
 
-        foreach (PhoneHome::$plugin->getSettings()->additionalEnvKeys as $key) {
+        foreach (PhoneHome::$plugin->getSettings()->getFileOnlySetting('additionalEnvKeys') as $key) {
+            if (!is_string($key) || trim($key) === '') {
+                continue;
+            }
+
             $key = trim($key);
             $value = App::env($key);
             if ($value !== null) {
@@ -98,7 +216,34 @@ class Report extends Component
             }
         }
 
+        return $this->redactMeta($meta);
+    }
+
+    /**
+     * Redacts the additional environment values before they are reported. Values whose name looks
+     * sensitive are masked the way Craft masks them elsewhere, and credentials are stripped from
+     * URL values, because a connection string is rarely stored under a name that looks secret.
+     *
+     * @param array<string, mixed> $meta
+     * @return array<string, mixed>
+     */
+    public function redactMeta(array $meta): array
+    {
+        foreach ($meta as $key => $value) {
+            $value = $this->redactIfSensitive((string)$key, $value);
+            $meta[$key] = is_string($value) ? $this->stripUrlCredentials($value) : $value;
+        }
+
         return $meta;
+    }
+
+    /**
+     * Masks a value whose name Craft considers sensitive. Overridable so the redaction can be
+     * exercised without a booted Craft application.
+     */
+    protected function redactIfSensitive(string $key, mixed $value): mixed
+    {
+        return Craft::$app->getSecurity()->redactIfSensitive($key, $value);
     }
 
     /**
@@ -315,8 +460,10 @@ class Report extends Component
      */
     protected function pathRelativeToRoot(string $root, string $dir): string
     {
-        $root = realpath($root) ?: $root;
-        $dir = realpath($dir) ?: $dir;
+        // Suppressed so that a path outside `open_basedir` is compared as written rather than
+        // raising a warning, which Craft would turn into an exception.
+        $root = @realpath($root) ?: $root;
+        $dir = @realpath($dir) ?: $dir;
 
         if ($root === $dir) {
             return '.';
@@ -392,6 +539,9 @@ class Report extends Component
      *
      * The character class runs to the last @ in the authority so that a password containing an @
      * is stripped in full. A / still bounds the match, so it cannot run into the path.
+     *
+     * The query string is removed as well, because registries and private hosts often carry an
+     * access token there. The fragment is kept, because npm git dependencies name their ref in it.
      */
     protected function stripUrlCredentials(?string $value): ?string
     {
@@ -399,7 +549,19 @@ class Report extends Component
             return null;
         }
 
-        return preg_replace('#(://)(?!git@)[^/\s]+@#', '$1', $value) ?? null;
+        $value = preg_replace('#(://)(?!git@)[^/\s]+@#', '$1', $value);
+
+        if ($value === null || !str_contains($value, '://')) {
+            return $value;
+        }
+
+        // Split off the fragment first, so a `?` inside it is never mistaken for a query string.
+        $hash = strpos($value, '#');
+        $beforeFragment = $hash === false ? $value : substr($value, 0, $hash);
+        $fragment = $hash === false ? '' : substr($value, $hash);
+        $query = strpos($beforeFragment, '?');
+
+        return ($query === false ? $beforeFragment : substr($beforeFragment, 0, $query)) . $fragment;
     }
 
 
@@ -429,7 +591,7 @@ class Report extends Component
     protected function getRevisionInfo(): array
     {
         try {
-            $verification = PhoneHome::$plugin->getSettings()->verification;
+            $verification = PhoneHome::$plugin->getSettings()->getFileOnlySetting('verification');
             $env = $verification['revisionEnv'] ?? null;
             $file = $verification['revisionFile'] ?? null;
 
@@ -526,44 +688,6 @@ class Report extends Component
      *
      * @return array{at_risk: int, unknown: int, total: int, formats: array<string, int>, tables: list<string>}|null
      */
-    /**
-     * Whether this site's configured backup exclusions still match a real table.
-     *
-     * An exclusion that matches nothing excludes nothing, and the dump it produces is
-     * indistinguishable from one that never held the data -- which is the whole point of the
-     * setting. The plugin already warns in its own log, but nobody reads a log after a backup that
-     * appeared to succeed, so the condition is reported where the fleet can be asked about it.
-     *
-     * @return array{configured: int, matched: int, unmatched: list<string>}|null
-     */
-    protected function getBackupExclusionInfo(): ?array
-    {
-        $settings = PhoneHome::$plugin->getSettings();
-        $configured = count($settings->backupExcludeTables) + count($settings->backupExcludePatterns);
-
-        if ($configured === 0) {
-            return null;
-        }
-
-        try {
-            $resolution = PhoneHome::$plugin->databaseExport->resolveExcludedTables(
-                Craft::$app->getDb()->getSchema()->getTableNames(),
-                $settings->backupExcludeTables,
-                $settings->backupExcludePatterns,
-            );
-        } catch (Throwable $e) {
-            PhoneHome::error('Error resolving backup exclusions: ' . $e->getMessage());
-
-            return null;
-        }
-
-        return [
-            'configured' => $configured,
-            'matched' => count($resolution['matched']),
-            'unmatched' => $resolution['unmatched'],
-        ];
-    }
-
     protected function getRowFormatInfo(): ?array
     {
         $db = Craft::$app->getDb();
@@ -652,9 +776,111 @@ class Report extends Component
                 $aliases[$alias] = $value;
             }
         }
-        ksort($aliases);
 
-        return $aliases;
+        $root = Craft::getAlias('@root');
+
+        return $this->relativiseAliases($aliases, is_string($root) ? $root : null);
+    }
+
+    /**
+     * Rewrites alias values so the report never discloses an absolute server path.
+     *
+     * An absolute path inside the project root is reported relative to it, the same way the npm
+     * manifest path is. An absolute path anywhere else is reported only as being outside the root.
+     * URLs and other strings are unchanged, and values that are not strings are dropped.
+     *
+     * A value starting with `/` is ambiguous, because a URL alias is often root-relative, such as
+     * `/uploads`. Outside the project root it is treated as a URL path only when the alias is named
+     * as one, which is `@web` or any alias ending in `Url`, following Craft's own naming. Every other
+     * such value is treated as a server path. A protocol-relative `//host` value is always a URL.
+     *
+     * The decision never touches the filesystem beyond resolving symlinks, so it gives the same
+     * answer whether or not a path exists, and a host that restricts PHP with `open_basedir` cannot
+     * make it fail.
+     *
+     * @param array<mixed> $aliases
+     * @return array<string, string>
+     */
+    public function relativiseAliases(array $aliases, ?string $root): array
+    {
+        $result = [];
+        $root = $root !== null && $root !== '' ? rtrim($root, '/\\') : null;
+
+        foreach ($aliases as $alias => $value) {
+            if (!is_string($value)) {
+                continue;
+            }
+
+            if (!str_contains($value, '://') && !str_starts_with($value, '//') && $this->isAbsolutePath($value)) {
+                $relative = $root !== null ? $this->relativeWithin($root, $value) : null;
+
+                if ($relative !== null) {
+                    $value = $relative;
+                } elseif (!$this->isUrlAlias((string)$alias)) {
+                    $value = self::OUTSIDE_ROOT;
+                }
+            }
+
+            $result[(string)$alias] = $value;
+        }
+
+        ksort($result);
+
+        return $result;
+    }
+
+    /**
+     * Whether an alias names a URL rather than a filesystem path, going by Craft's convention of
+     * `@web` and names ending in `Url`.
+     */
+    private function isUrlAlias(string $alias): bool
+    {
+        return strcasecmp($alias, '@web') === 0 || preg_match('/url$/i', $alias) === 1;
+    }
+
+    private function isAbsolutePath(string $value): bool
+    {
+        return str_starts_with($value, '/')
+            || str_starts_with($value, '\\')
+            || preg_match('#^[A-Za-z]:[\\\\/]#', $value) === 1;
+    }
+
+    /**
+     * Returns a path relative to the root when it is the root or sits beneath it, or null when it
+     * does not.
+     *
+     * The path is compared as written first, and then with symlinks resolved, so that a symlinked
+     * root such as a zero-downtime `current` link still contains the paths beneath it. Comparing as
+     * written first matters when the path does not exist yet, because then only the root resolves
+     * and the two spellings no longer share a prefix. The warning `realpath()` raises for a path
+     * outside `open_basedir` is suppressed, and such a path is compared as written.
+     */
+    private function relativeWithin(string $root, string $path): ?string
+    {
+        $candidates = [[$root, $path]];
+        $resolvedRoot = @realpath($root);
+        $resolvedPath = @realpath($path);
+
+        if ($resolvedRoot !== false || $resolvedPath !== false) {
+            $candidates[] = [$resolvedRoot ?: $root, $resolvedPath ?: $path];
+        }
+
+        foreach ($candidates as [$base, $target]) {
+            $base = rtrim($base, '/\\');
+            $target = rtrim($target, '/\\');
+
+            if ($target === $base) {
+                return '.';
+            }
+
+            foreach (['/', '\\'] as $separator) {
+                if (str_starts_with($target, $base . $separator)) {
+                    return str_replace('\\', '/', substr($target, strlen($base) + 1));
+                }
+            }
+        }
+
+        return null;
     }
 
     protected function addVersion(array &$info, string $label, string $packageName): void
@@ -855,7 +1081,26 @@ class Report extends Component
             }
         }
 
-        return $phpInfo;
+        return $this->filterPhpInfoSections($phpInfo);
+    }
+
+    /**
+     * Removes the phpinfo() sections that carry the environment. Name-based redaction cannot be
+     * trusted with those, because a secret only has to be stored under an unremarkable name to
+     * pass through it.
+     *
+     * @param array<string, mixed> $phpInfo Sections keyed by heading
+     * @return array<string, mixed>
+     */
+    public function filterPhpInfoSections(array $phpInfo): array
+    {
+        $dropped = array_map('strtolower', self::PHPINFO_DROPPED_SECTIONS);
+
+        return array_filter(
+            $phpInfo,
+            fn($heading) => !in_array(strtolower(trim((string)$heading)), $dropped, true),
+            ARRAY_FILTER_USE_KEY,
+        );
     }
 
     private function getCraftEdition(): string
