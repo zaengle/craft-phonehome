@@ -8,7 +8,7 @@ The plugin can be configured either via its settings page in the Craft control p
 
 The config file supports the following keys:
 
-- `token` - a shared, secret, token that will be used to authenticate requests to the Phone Home API. This should be set to a secure, random string.
+- `token` - a shared, secret, token that will be used to authenticate requests to the Phone Home API. Use a random string of at least 32 characters, such as the output of `openssl rand -hex 32`. Set it as a reference to an environment variable, `'$PHONEHOME_TOKEN'`, in single quotes, rather than reading the variable with `getenv()`. The plugin resolves the reference when it checks a request, and the control panel never displays a token that is set in the config file. If the variable is unset, the site has no token and rejects every request.
 - `additionalEnvKeys` - an array of environment keys to include in the API response. These keys will be added to the `meta` section of the response, allowing you to send custom site-specific or environment-specific data to the Phone Home service.
 
 Example:
@@ -17,7 +17,7 @@ Example:
 return [
   '*' => [
     // Available transformers that should be registered with Craft
-    'token' => getenv('PHONEHOME_TOKEN'),
+    'token' => '$PHONEHOME_TOKEN',
     'additionalEnvKeys' => ['MY_CUSTOM_KEY', 'ANOTHER_KEY'],
   ],
 ];
@@ -53,7 +53,7 @@ Example:
 ```php
 return [
   '*' => [
-    'token' => getenv('PHONEHOME_TOKEN'),
+    'token' => '$PHONEHOME_TOKEN',
     // Only alert on pending jobs once the queue is clearly backed up
     'queuePendingWarningThreshold' => 100,
     'queuePendingCriticalThreshold' => 250,

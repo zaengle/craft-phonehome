@@ -17,7 +17,9 @@
   instructions: "This should be set to the value that the calling service will provide in a `X-Auth-Token` header"|t('phonehome'),
   disabled: 'token' in overrides,
   warning: 'token' in overrides ? configWarning('token'),
-  value: settings.token,
+  {# Never echo a token that comes from the config file: it is usually the resolved secret. #}
+  value: 'token' in overrides ? '' : settings.token,
+  placeholder: 'token' in overrides ? "Set in config/phonehome.php"|t('phonehome') : null,
   errors: settings.getErrors('token'),
   suggestEnvVars: true,
   required: true,
