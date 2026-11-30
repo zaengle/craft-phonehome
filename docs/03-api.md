@@ -382,8 +382,10 @@ The site verification runner waits for the commit when the environment reports o
                 }
             ],
             "aliases": {
-                "@app": "/home/forge/staging.zaengle.com/releases/20250717153057/src/vendor/craftcms/cms/src",
-                "@appicons": "/home/forge/staging.zaengle.com/releases/20250717153057/src/vendor/craftcms/cms/src/icons/solid",
+                "@app": "vendor/craftcms/cms/src",
+                "@appicons": "vendor/craftcms/cms/src/icons/solid",
+                "@web": "https://example.com",
+                "@tmp": "(outside project root)",
                 // ... other aliases
             }
         },
@@ -511,3 +513,17 @@ a package the project declares itself.
 
 Credentials are stripped from URL constraints and resolved versions, so a `https://user:password@host/...`
 value is reported as `https://host/...`. The conventional `git@` SSH user is preserved.
+The query string is removed from URL values as well, because private registries often carry an access token
+there. The fragment is kept, so a git dependency such as `git+https://host/repo.git#v1.2.3` still names its ref.
+
+### Redaction
+
+The report never includes an absolute server path in `system.craft.aliases`. An alias that points inside the
+project root is given relative to it, and one that points anywhere else is given as `(outside project root)`.
+A value starting with `/` outside the project root is left as it is only when the alias is named as a URL, which
+means `@web` or any alias ending in `Url`, such as `@uploadsUrl` pointing at `/uploads`. Every other such value is
+treated as a server path and given as `(outside project root)`.
+
+As a last line of defence, any string anywhere in the report that contains the plugin token, Craft's
+`securityKey` or the database password has that value replaced with `[redacted]`. Secrets shorter than eight
+characters are skipped, so that a trivial value cannot corrupt unrelated parts of the report.
