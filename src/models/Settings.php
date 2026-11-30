@@ -34,6 +34,15 @@ class Settings extends Model
         'queuePendingWarningThreshold',
     ];
 
+    /**
+     * @var string[] These settings were supported by earlier versions and are ignored now. They are listed so
+     * that a config file still setting them can be warned about. See removedSettingsIn().
+     */
+    public const REMOVED_SETTINGS = [
+        'backupExcludeTables',
+        'backupExcludePatterns',
+    ];
+
     // Public Properties
     // =========================================================================
     public ?string $token = null;
@@ -50,19 +59,6 @@ class Settings extends Model
      * service before they reach the report. Left empty, the site reports verification as disabled.
      */
     public array $verification = [];
-
-    /**
-     * @var string[] Tables whose data `craft db/backup` should leave out. Exact names, with or
-     * without the table prefix, or Craft's `{{%name}}` tokens. The table's structure is still
-     * dumped, so it restores empty rather than missing.
-     */
-    public array $backupExcludeTables = [];
-
-    /**
-     * @var string[] Wildcard patterns selecting tables to leave out, where `*` matches any run of
-     * characters. Useful for form plugins, which spread submission data across per-form tables.
-     */
-    public array $backupExcludePatterns = [];
 
     /**
      * @var string|null Directory holding the npm package.json, when it is not where the plugin would
@@ -110,6 +106,20 @@ class Settings extends Model
         if (!ctype_digit($value)) {
             $this->addError($attribute, Craft::t('phonehome', 'Threshold must be a non-negative whole number, or an environment variable name beginning with $.'));
         }
+    }
+
+    /**
+     * Returns the removed settings that a config file still sets.
+     *
+     * @param array<string, mixed> $fileConfig
+     * @return list<string>
+     */
+    public static function removedSettingsIn(array $fileConfig): array
+    {
+        return array_values(array_filter(
+            self::REMOVED_SETTINGS,
+            fn(string $name) => array_key_exists($name, $fileConfig),
+        ));
     }
 
     /**

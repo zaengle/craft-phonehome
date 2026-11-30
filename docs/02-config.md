@@ -23,6 +23,8 @@ return [
 ];
 ```
 
+The `backupExcludeTables` and `backupExcludePatterns` settings were removed in 1.9.0, and the plugin no longer changes database backups in any way. If your config file still sets them, they are ignored, the tables they named are included in full, and the plugin log warns about it once a day. Remove them from `config/phonehome.php`.
+
 ## Queue status check thresholds
 
 The built-in Queue status check reports the Craft queue's failed, delayed, pending (waiting), and reserved job counts, and scores the first three against the thresholds below. A count that meets or exceeds a threshold reports that status; `CRITICAL` takes precedence over `WARNING`.
