@@ -26,7 +26,10 @@ class ApiController extends Controller
         $this->requirePostRequest();
         $this->requireAcceptsJson();
 
-        $expandPhpInfo = $this->request->getBodyParam('expandPhpInfo', false);
+        // Honoured only when the config file allows it. Otherwise the parameter is ignored exactly as
+        // if it had not been sent, so a token alone is never enough to read the PHP environment.
+        $expandPhpInfo = PhoneHome::$plugin->getSettings()->getAllowPhpInfo()
+            && filter_var($this->request->getBodyParam('expandPhpInfo', false), FILTER_VALIDATE_BOOLEAN);
 
         return $this->asJson(PhoneHome::$plugin->report->getInfo($expandPhpInfo));
     }

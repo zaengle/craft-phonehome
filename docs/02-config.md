@@ -22,6 +22,7 @@ return [
   ],
 ];
 ```
+- `allowPhpInfo` - set to `true` to let an API request ask for the expanded `phpinfo()` output with `expandPhpInfo`. It is off by default, and it can only be set in `config/phonehome.php`; there is no control panel setting for it. Even when it is on, the sections that carry the environment, server variables and request headers are never reported.
 
 The `backupExcludeTables` and `backupExcludePatterns` settings were removed in 1.9.0, and the plugin no longer changes database backups in any way. If your config file still sets them, they are ignored, the tables they named are included in full, and the plugin log warns about it once a day. Remove them from `config/phonehome.php`.
 

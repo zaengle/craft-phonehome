@@ -38,7 +38,7 @@ If you are checking a site from outside, a 404 is the expected answer to any req
 
 When making a request to the `/actions/phonehome/api` endpoint, you can include the following options in the request body:
 
-- `expandPhpInfo` (boolean): When set to `true`, the response will include detailed PHP information in the `system.php.info` field. This can be useful for debugging or for gathering comprehensive information about the PHP environment. Default is `false`.
+- `expandPhpInfo` (boolean): When set to `true`, the response includes detailed PHP information in the `system.php.info` field. This is honoured only on a site whose `config/phonehome.php` sets `allowPhpInfo` to `true`. Everywhere else the parameter is ignored, exactly as if it had not been sent, and `system.php.info` is `null`. Even when it is allowed, the `Environment`, `PHP Variables`, `Apache Environment` and `HTTP Headers Information` sections are never included. Default is `false`.
 
 ## API Schema
 

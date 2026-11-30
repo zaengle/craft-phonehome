@@ -67,6 +67,11 @@ class Settings extends Model
      */
     public ?string $npmPath = null;
 
+    /**
+     * @var array<string, mixed>|null The plugin's config file, read once per request.
+     */
+    private ?array $fileConfig = null;
+
     public function rules(): array
     {
         return [
@@ -120,6 +125,43 @@ class Settings extends Model
             self::REMOVED_SETTINGS,
             fn(string $name) => array_key_exists($name, $fileConfig),
         ));
+    }
+
+    /**
+     * Returns the contents of `config/phonehome.php`, resolved for the current environment.
+     *
+     * Some settings are honoured only when they come from this file, because Craft saves plugin
+     * settings by assigning every public property from the posted values. Anything read through the
+     * model can therefore be set by a control panel POST, even when the settings page shows no field
+     * for it. The config file is the one source that only someone with access to the code can change.
+     *
+     * @return array<string, mixed>
+     */
+    public function getFileConfig(): array
+    {
+        if ($this->fileConfig === null) {
+            $config = Craft::$app->getConfig()->getConfigFromFile('phonehome');
+            $this->fileConfig = is_array($config) ? $config : [];
+        }
+
+        return $this->fileConfig;
+    }
+
+    /**
+     * Whether a request may ask for the expanded phpinfo() output. Off unless `allowPhpInfo` is set
+     * to `true` in the config file. There is deliberately no control panel setting for it.
+     */
+    public function getAllowPhpInfo(): bool
+    {
+        return self::phpInfoAllowed($this->getFileConfig());
+    }
+
+    /**
+     * @param array<string, mixed> $fileConfig
+     */
+    public static function phpInfoAllowed(array $fileConfig): bool
+    {
+        return ($fileConfig['allowPhpInfo'] ?? false) === true;
     }
 
     /**

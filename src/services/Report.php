@@ -71,6 +71,17 @@ class Report extends Component
      */
     public const OUTSIDE_ROOT = '(outside project root)';
 
+    /**
+     * @var string[] These phpinfo() sections are never reported, because they carry the process
+     * environment, the server variables or the request's own headers, including the auth token.
+     */
+    public const PHPINFO_DROPPED_SECTIONS = [
+        'Environment',
+        'PHP Variables',
+        'Apache Environment',
+        'HTTP Headers Information',
+    ];
+
     public function getInfo(bool $expandPhpInfo = false): array
     {
         $report = [
@@ -1039,7 +1050,26 @@ class Report extends Component
             }
         }
 
-        return $phpInfo;
+        return $this->filterPhpInfoSections($phpInfo);
+    }
+
+    /**
+     * Removes the phpinfo() sections that carry the environment. Name-based redaction cannot be
+     * trusted with those, because a secret only has to be stored under an unremarkable name to
+     * pass through it.
+     *
+     * @param array<string, mixed> $phpInfo Sections keyed by heading
+     * @return array<string, mixed>
+     */
+    public function filterPhpInfoSections(array $phpInfo): array
+    {
+        $dropped = array_map('strtolower', self::PHPINFO_DROPPED_SECTIONS);
+
+        return array_filter(
+            $phpInfo,
+            fn($heading) => !in_array(strtolower(trim((string)$heading)), $dropped, true),
+            ARRAY_FILTER_USE_KEY,
+        );
     }
 
     private function getCraftEdition(): string

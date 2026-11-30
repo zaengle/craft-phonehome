@@ -13,6 +13,10 @@ return [
 //    // it when it checks a request, so the secret itself never sits in settings or the control panel.
 //    // Use a random value of at least 32 characters, e.g. the output of `openssl rand -hex 32`.
 //    'token' => '$PHONEHOME_TOKEN',
+//    // Lets an API request ask for the expanded phpinfo() output. Off unless set to true here; there
+//    // is no control panel setting for it. The environment sections are never included either way.
+//    'allowPhpInfo' => false,
+//
 //    // Directory holding the npm package.json, if it is not at or above @root.
 //    // Absolute, or relative to @root. Leave unset to search @root and up to three parents.
 //    'npmPath' => 'frontend',
