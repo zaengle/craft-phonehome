@@ -83,7 +83,7 @@ class Verification extends Component
      */
     public function getManifest(): array
     {
-        return $this->configuredManifest(PhoneHome::$plugin->getSettings()->verification);
+        return $this->configuredManifest(PhoneHome::$plugin->getSettings()->getFileOnlySetting('verification'));
     }
 
     /**

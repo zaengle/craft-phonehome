@@ -9,11 +9,21 @@
 
 use craft\helpers\App;
 return [
-//    'token' => App::env('PHONEHOME_TOKEN') ?: null,
+//    // The name of the environment variable holding the token, in single quotes. The plugin resolves
+//    // it when it checks a request, so the secret itself never sits in settings or the control panel.
+//    // Use a random value of at least 32 characters, e.g. the output of `openssl rand -hex 32`.
+//    'token' => '$PHONEHOME_TOKEN',
+//    // Lets an API request ask for the expanded phpinfo() output. Off unless set to true here; there
+//    // is no control panel setting for it. The environment sections are never included either way.
+//    'allowPhpInfo' => false,
+//
 //    // Directory holding the npm package.json, if it is not at or above @root.
 //    // Absolute, or relative to @root. Leave unset to search @root and up to three parents.
 //    'npmPath' => 'frontend',
 //
+//    // Environment variables to report in the API's `meta` section. This and the `verification`
+//    // setting are read only from this file.
+//    // Sensitive-looking values are masked, and credentials are stripped from URLs.
 //    'additionalEnvKeys' => [
 //        'MY_CUSTOM_ENV_KEY',
 //    ],
@@ -52,22 +62,5 @@ return [
 //                'mask' => ['[data-testid="rotating-testimonial"]', '.published-ago'],
 //            ],
 //        ],
-//    ],
-//
-//    // Tables whose DATA `craft db/backup` should leave out. The structure is still dumped, so an
-//    // excluded table restores empty rather than missing, and the copy stays usable.
-//    //
-//    // ⚠️ Only exclude tables nothing renders from. Emptying `users` on a site whose templates
-//    // print an entry author 500s every such page, and the exception names a field layout rather
-//    // than the missing user, so it does not look like a backup problem.
-//    'backupExcludeTables' => [
-//        '{{%formie_submissions}}',
-//        '{{%formie_sentnotifications}}',
-//    ],
-//
-//    // Wildcard patterns, where * matches any run of characters. Form plugins spread submission
-//    // data across per-form tables that nobody can enumerate reliably up front.
-//    'backupExcludePatterns' => [
-//        'freeform_submissions*',
 //    ],
 ];

@@ -18,9 +18,13 @@ then in `config/phonehome.php` add:
 
 ```php
 return [
-     'token' => getenv('PHONEHOME_TOKEN'), // Your secure token from Zaengle Phone Home service
+     // Your secure token from the Zaengle Phone Home service. Keep the single quotes: the value is
+     // the name of the environment variable, which the plugin resolves when it checks a request.
+     'token' => '$PHONEHOME_TOKEN',
 ];
 ```
+
+Use a random token of at least 32 characters, for example the output of `openssl rand -hex 32`.
 
 ## Documentation
 
@@ -43,11 +47,11 @@ X-Auth-Token: your-token-here
 
 ### Additional Environment Variables
 
-You can configure the plugin to include additional environment variables in the API response by setting `additionalEnvKeys` in your `config/phonehome.php`:
+You can configure the plugin to include additional environment variables in the API response by setting `additionalEnvKeys` in your `config/phonehome.php`. This setting is read only from the config file, never from the control panel:
 
 ```php
 return [
-    'token' => getenv('PHONEHOME_TOKEN'),
+    'token' => '$PHONEHOME_TOKEN',
     'additionalEnvKeys' => [
         'MY_CUSTOM_ENV_VAR',
         'DEPLOYMENT_ID',
@@ -56,7 +60,7 @@ return [
 ];
 ```
 
-These values will be included in the `meta` section of the API response, making it easy to include deployment-specific information alongside the standard system metrics.
+These values will be included in the `meta` section of the API response, making it easy to include deployment-specific information alongside the standard system metrics. A value whose name looks sensitive is masked, and credentials are stripped from URL values.
 
 ## Extensibility
 
