@@ -28,10 +28,11 @@ Major/minor/patch versions will always be reflected in the plugin release versio
 - Only `GET` requests are accepted by the `/actions/phonehome/schema` endpoint.
 - Requests must include the correct Bearer token in a `x-auth-token` header.
 - Requests must accept JSON responses.
-- A request with no token is answered with 404 Not Found outside dev mode, so that the endpoint does not advertise itself, and with 401 Unauthorized in dev mode.
-- A request with a wrong token is answered with 401 Unauthorized in every mode.
+- Outside dev mode, every request that fails authentication is answered with 404 Not Found. A missing token, a wrong token and a site with no token configured all get the same answer, so the endpoint does not reveal that the plugin is installed.
+- In dev mode, the same failures are answered with 401 Unauthorized and a message that says which check failed.
+- A site with no token configured rejects every request. An empty header never matches.
 
-If you are checking a site from outside, a 404 without a token is the expected answer, not a sign that the API is broken. Send any token, even a wrong one: a 401 shows the endpoint is live.
+If you are checking a site from outside, a 404 is the expected answer to any request without the right token, and it is not a sign that the API is broken. Check the token first, or turn on dev mode in a local environment to see which check failed.
 
 ### Request Options
 

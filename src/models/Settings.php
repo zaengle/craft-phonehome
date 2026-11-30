@@ -5,6 +5,7 @@ namespace zaengle\phonehome\models;
 use Craft;
 use craft\base\Model;
 use craft\helpers\App;
+use zaengle\phonehome\helpers\TokenCheck;
 
 /**
  * PhoneHome Plugin Settings Model
@@ -74,6 +75,7 @@ class Settings extends Model
     {
         return [
             [['token'], 'required'],
+            [['token'], 'validateToken'],
             [self::THRESHOLD_ATTRIBUTES, 'validateThreshold'],
         ];
     }
@@ -110,9 +112,45 @@ class Settings extends Model
         }
     }
 
+    /**
+     * Requires a literal token to be long enough to resist guessing. A `$VAR` reference is checked
+     * for shape only. Short tokens already in use are still accepted at request time, with a
+     * warning, so this only stops a weak token from being saved.
+     *
+     * A token set in `config/phonehome.php` is not checked here. The settings page cannot edit it,
+     * so an error would only stop the other settings from being saved; the request-time warning
+     * covers that case instead.
+     */
+    public function validateToken(string $attribute): void
+    {
+        if ($this->tokenSetInConfigFile()) {
+            return;
+        }
+
+        $error = TokenCheck::settingsError($this->$attribute);
+
+        if ($error !== null) {
+            $this->addError($attribute, Craft::t('phonehome', $error));
+        }
+    }
+
+    /**
+     * Whether the token comes from `config/phonehome.php` rather than from the settings page.
+     */
+    protected function tokenSetInConfigFile(): bool
+    {
+        $config = Craft::$app->getConfig()->getConfigFromFile('phonehome');
+
+        return is_array($config) && array_key_exists('token', $config);
+    }
+
+    /**
+     * Returns the resolved token, or null when none is usable. See TokenCheck::normaliseConfigured()
+     * for why an unresolved `$VAR` reference counts as no token.
+     */
     public function getToken(): ?string
     {
-        return App::parseEnv($this->token);
+        return TokenCheck::normaliseConfigured(App::parseEnv($this->token), $this->token);
     }
 
     /**
