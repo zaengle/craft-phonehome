@@ -72,37 +72,102 @@ class Report extends Component
     public const OUTSIDE_ROOT = '(outside project root)';
 
     /**
+     * @var string[] The top-level keys of the default report, in the order they are reported. They
+     * are the fields that the Phone Home dashboard and the site verification runner read, plus
+     * `api_version`, which every consumer needs to interpret the rest.
+     */
+    public const SLIM_KEYS = [
+        'api_version',
+        'build_id',
+        'timestamp',
+        'php_version',
+        'craft_version',
+        'craft_edition',
+        'ip_address',
+        'environment',
+        'dev_mode',
+        'composer_lock_updated',
+        'revision',
+        'npm',
+        'system',
+        'plugins',
+        'modules',
+        'updates',
+        'status_checks',
+        'verification',
+        'verification_coverage',
+    ];
+
+    /**
+     * @var string[] The keys of `system` in the default report.
+     */
+    public const SLIM_SYSTEM_KEYS = ['os', 'database'];
+
+    /**
      * Builds the report.
+     *
+     * By default the report carries only SLIM_KEYS, with `system` reduced to SLIM_SYSTEM_KEYS. The
+     * full report, which adds `meta` and the rest of `system`, is returned only when the site sets
+     * `fullReport` in `config/phonehome.php`. No request parameter can turn it on. Both shapes go
+     * through the same redaction.
      *
      * @param bool $expandPhpInfo Ignored. phpinfo() output is no longer reported, and the parameter
      * is kept only so that existing callers keep working.
      */
     public function getInfo(bool $expandPhpInfo = false): array
     {
-        $report = [
-            'api_version' => PhoneHome::getApiVersion(),
-            'build_id' => Craft::$app->config->general->buildId,
-            'timestamp' => date('c'),
-            'php_version' => App::phpVersion(),
-            'craft_version' => Craft::$app->getVersion(),
-            'craft_edition' => $this->getCraftEdition(),
-            'ip_address' => Craft::$app->getRequest()->getRemoteIP() ?? 'unknown',
-            'environment' => App::env('CRAFT_ENVIRONMENT') ?? 'unknown',
-            'dev_mode' => App::devMode(),
-            'composer_lock_updated' => $this->fileUpdatedAt(Craft::$app->getComposer()->getLockPath()),
-            'revision' => $this->getRevisionInfo(),
-            'npm' => $this->getNpmInfo(),
-            'system' => $this->getSystemInfo(),
-            'plugins' => $this->getPluginsInfo(),
-            'modules' => $this->getModulesInfo(),
-            'updates' => $this->getUpdatesInfo(),
-            'meta' => $this->getMetaInfo(),
-            'status_checks' => $this->getStatusChecks(),
-            'verification' => PhoneHome::$plugin->verification->getManifest(),
-            'verification_coverage' => PhoneHome::$plugin->verification->getCoverage(),
-        ];
+        $full = $this->fullReportEnabled();
+        $report = [];
+
+        foreach ($this->sectionBuilders() as $key => $build) {
+            if ($full || in_array($key, self::SLIM_KEYS, true)) {
+                $report[$key] = $build($full);
+            }
+        }
 
         return $this->redactKnownSecrets($report, $this->knownSecrets());
+    }
+
+    /**
+     * Whether the site has opted in to the full report. Overridable so that both shapes can be
+     * exercised without a booted Craft application.
+     */
+    protected function fullReportEnabled(): bool
+    {
+        return PhoneHome::$plugin->getSettings()->getFullReport();
+    }
+
+    /**
+     * The builder for each top-level section of the full report, in the order they are reported.
+     * A builder is called only when its section is included, so the default report never collects
+     * the sections it leaves out. Each builder is passed whether the full report is being built.
+     *
+     * @return array<string, callable(bool): mixed>
+     */
+    protected function sectionBuilders(): array
+    {
+        return [
+            'api_version' => fn() => PhoneHome::getApiVersion(),
+            'build_id' => fn() => Craft::$app->config->general->buildId,
+            'timestamp' => fn() => date('c'),
+            'php_version' => fn() => App::phpVersion(),
+            'craft_version' => fn() => Craft::$app->getVersion(),
+            'craft_edition' => fn() => $this->getCraftEdition(),
+            'ip_address' => fn() => Craft::$app->getRequest()->getRemoteIP() ?? 'unknown',
+            'environment' => fn() => App::env('CRAFT_ENVIRONMENT') ?? 'unknown',
+            'dev_mode' => fn() => App::devMode(),
+            'composer_lock_updated' => fn() => $this->fileUpdatedAt(Craft::$app->getComposer()->getLockPath()),
+            'revision' => fn() => $this->getRevisionInfo(),
+            'npm' => fn() => $this->getNpmInfo(),
+            'system' => fn(bool $full) => $this->getSystemInfo($full),
+            'plugins' => fn() => $this->getPluginsInfo(),
+            'modules' => fn() => $this->getModulesInfo(),
+            'updates' => fn() => $this->getUpdatesInfo(),
+            'meta' => fn() => $this->getMetaInfo(),
+            'status_checks' => fn() => $this->getStatusChecks(),
+            'verification' => fn() => PhoneHome::$plugin->verification->getManifest(),
+            'verification_coverage' => fn() => PhoneHome::$plugin->verification->getCoverage(),
+        ];
     }
 
     /**
@@ -774,29 +839,45 @@ class Report extends Component
     }
 
     /**
-     * The PHP section of the system info. phpinfo() output is no longer reported. The `info` key
-     * stays, always null, so that the response keeps the shape that earlier API schemas describe.
+     * The PHP section of the full report's system info. phpinfo() output is not reported.
      *
-     * @return array{name: string, version: string, info: null}
+     * @return array{name: string, version: string}
      */
     protected function getPhpInfo(): array
     {
         return [
             'name' => 'PHP',
             'version' => App::phpVersion(),
-            'info' => null,
         ];
     }
 
-    protected function getSystemInfo(): array
+    /**
+     * @return array{name: string, version: string}
+     */
+    protected function getOsInfo(): array
     {
+        return [
+            'name' => PHP_OS,
+            'version' => php_uname('r'),
+        ];
+    }
+
+    /**
+     * @param bool $full Whether to include everything beyond SLIM_SYSTEM_KEYS
+     */
+    protected function getSystemInfo(bool $full = true): array
+    {
+        if (!$full) {
+            return [
+                'os' => $this->getOsInfo(),
+                'database' => $this->getDatabaseInfo(),
+            ];
+        }
+
         $updatesService = Craft::$app->getUpdates();
         $info = [
             'php' => $this->getPhpInfo(),
-            'os' => [
-                'name' => PHP_OS,
-                'version' => php_uname('r'),
-            ],
+            'os' => $this->getOsInfo(),
             'database' => $this->getDatabaseInfo(),
             'image' => $this->getImageDriverInfo(),
             'craft' => [

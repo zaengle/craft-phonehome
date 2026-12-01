@@ -64,8 +64,8 @@ class Settings extends Model
     public int|string $queuePendingCriticalThreshold = 50;
     public int|string $queuePendingWarningThreshold = 20;
     /**
-     * @var string[] Environment variables to report in `meta`. This setting is read only from the
-     * config file, and the values it reports are redacted.
+     * @var string[] Environment variables to report in `meta`, which only the full report carries.
+     * This setting is read only from the config file, and the values it reports are redacted.
      */
     public array $additionalEnvKeys = [];
 
@@ -164,6 +164,17 @@ class Settings extends Model
         }
 
         return self::fileOnlyValue($this->getFileConfig(), $name);
+    }
+
+    /**
+     * Whether the site has opted in to the full report, which adds `meta` and the rest of `system`
+     * to the fields the dashboard uses. It is read only from `fullReport` in the config file, so a
+     * value saved through the control panel or project config, or anything in a request, is ignored.
+     * There is deliberately no property for it, so Craft never saves it to project config.
+     */
+    public function getFullReport(): bool
+    {
+        return App::parseBooleanEnv($this->getFileConfig()['fullReport'] ?? false) === true;
     }
 
     /**
