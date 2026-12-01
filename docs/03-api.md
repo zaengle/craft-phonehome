@@ -29,6 +29,8 @@ Major/minor/patch versions will always be reflected in the plugin release versio
 - Requests must include the correct Bearer token in a `x-auth-token` header.
 - Requests must accept JSON responses.
 - Outside dev mode, every request that fails authentication is answered with 404 Not Found. A missing token, a wrong token and a site with no token configured all get the same answer, so the endpoint does not reveal that the plugin is installed.
+- That 404 is the same one Craft gives an action route that does not exist, with the message "Page not found.", and it is the same whether the system is live or offline.
+- A request with the right token is answered while the system is offline as well as while it is live.
 - In dev mode, the same failures are answered with 401 Unauthorized and a message that says which check failed.
 - A site with no token configured rejects every request. An empty header never matches.
 
