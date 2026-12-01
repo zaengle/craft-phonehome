@@ -72,16 +72,11 @@ class Report extends Component
     public const OUTSIDE_ROOT = '(outside project root)';
 
     /**
-     * @var string[] These phpinfo() sections are never reported, because they carry the process
-     * environment, the server variables or the request's own headers, including the auth token.
+     * Builds the report.
+     *
+     * @param bool $expandPhpInfo Ignored. phpinfo() output is no longer reported, and the parameter
+     * is kept only so that existing callers keep working.
      */
-    public const PHPINFO_DROPPED_SECTIONS = [
-        'Environment',
-        'PHP Variables',
-        'Apache Environment',
-        'HTTP Headers Information',
-    ];
-
     public function getInfo(bool $expandPhpInfo = false): array
     {
         $report = [
@@ -97,7 +92,7 @@ class Report extends Component
             'composer_lock_updated' => $this->fileUpdatedAt(Craft::$app->getComposer()->getLockPath()),
             'revision' => $this->getRevisionInfo(),
             'npm' => $this->getNpmInfo(),
-            'system' => $this->getSystemInfo($expandPhpInfo),
+            'system' => $this->getSystemInfo(),
             'plugins' => $this->getPluginsInfo(),
             'modules' => $this->getModulesInfo(),
             'updates' => $this->getUpdatesInfo(),
@@ -114,27 +109,154 @@ class Report extends Component
      * The secrets this site holds that must never appear in a report, whatever section they leak
      * through. Overridable so the redaction can be exercised without a booted Craft application.
      *
+     * Each source is read on its own, so a component that is missing or fails to load only loses
+     * its own secrets and never breaks the report.
+     *
      * @return list<string|null>
      */
     protected function knownSecrets(): array
     {
         $secrets = [PhoneHome::$plugin->getSettings()->getToken()];
 
-        try {
-            $secrets[] = Craft::$app->getConfig()->getGeneral()->securityKey;
-            $secrets[] = Craft::$app->getConfig()->getDb()->password;
-        } catch (Throwable $e) {
-            $this->logError('Could not read the secrets to redact: ' . $e->getMessage());
+        $sources = [
+            'the security key' => fn() => [Craft::$app->getConfig()->getGeneral()->securityKey],
+            'the database password' => fn() => [Craft::$app->getConfig()->getDb()->password],
+            'the Redis passwords' => fn() => $this->redisPasswords(),
+            'the mail transport secrets' => fn() => $this->mailTransportSecrets(),
+            'the sensitive additional environment values' => fn() => $this->sensitiveValues(array_map(
+                fn(string $key) => App::env($key),
+                $this->additionalEnvKeys(),
+            )),
+        ];
+
+        foreach ($sources as $label => $source) {
+            try {
+                array_push($secrets, ...array_values($source()));
+            } catch (Throwable $e) {
+                $this->logError("Could not read $label to redact: " . $e->getMessage());
+            }
         }
 
-        return array_map(fn($secret) => is_string($secret) ? $secret : null, $secrets);
+        return array_values(array_map(fn($secret) => is_string($secret) ? $secret : null, $secrets));
     }
 
     /**
-     * Replaces every occurrence of a known secret in the report's string values with `[redacted]`.
+     * The passwords of the Redis connections the cache and session components use, and of a
+     * standalone `redis` component. A component that is not backed by Redis contributes nothing.
+     *
+     * The session component is read only once something else has loaded it, or from its config
+     * array, so that building the report never starts a session.
+     *
+     * @return list<mixed>
+     */
+    protected function redisPasswords(): array
+    {
+        $candidates = [Craft::$app->getCache()];
+
+        if (Craft::$app->has('redis')) {
+            $candidates[] = Craft::$app->get('redis', false);
+        }
+
+        if (Craft::$app->has('session', true)) {
+            $candidates[] = Craft::$app->get('session', false);
+        } else {
+            $candidates[] = Craft::$app->getComponents(true)['session'] ?? null;
+        }
+
+        return array_map(fn($candidate) => $this->redisPasswordOf($candidate), $candidates);
+    }
+
+    /**
+     * Reads the password from a `yii\redis\Connection`, from a component that holds one in its
+     * `redis` property, or from such a component's config array. The yii2-redis package is not a
+     * dependency of this plugin, so its classes are matched by name.
+     */
+    private function redisPasswordOf(mixed $component, int $depth = 0): mixed
+    {
+        if ($depth > 2) {
+            return null;
+        }
+
+        if (is_object($component)) {
+            if (is_a($component, 'yii\redis\Connection')) {
+                return get_object_vars($component)['password'] ?? null;
+            }
+
+            return isset($component->redis) ? $this->redisPasswordOf($component->redis, $depth + 1) : null;
+        }
+
+        if (is_array($component)) {
+            $class = $component['class'] ?? $component['__class'] ?? null;
+
+            if (is_string($class) && is_a($class, 'yii\redis\Connection', true)) {
+                return $component['password'] ?? null;
+            }
+
+            return isset($component['redis']) ? $this->redisPasswordOf($component['redis'], $depth + 1) : null;
+        }
+
+        // A string names another component, such as the default `redis` connection.
+        if (is_string($component) && $component !== '' && Craft::$app->has($component)) {
+            return $this->redisPasswordOf(Craft::$app->get($component, false), $depth + 1);
+        }
+
+        return null;
+    }
+
+    /**
+     * The secret values in the system email transport's settings, such as the SMTP or Gmail
+     * password or a transport plugin's API key, resolved from any environment variable reference.
+     * Which settings count as secret is decided by name, the same way Craft decides it.
+     *
+     * @return list<string>
+     */
+    protected function mailTransportSecrets(): array
+    {
+        $settings = App::mailSettings()->transportSettings ?? [];
+
+        return $this->sensitiveValues(array_map(
+            fn($value) => is_string($value) ? App::parseEnv($value) : $value,
+            is_array($settings) ? $settings : [],
+        ));
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function additionalEnvKeys(): array
+    {
+        $keys = PhoneHome::$plugin->getSettings()->getFileOnlySetting('additionalEnvKeys');
+
+        return array_values(array_map('trim', array_filter($keys, fn($key) => is_string($key) && trim($key) !== '')));
+    }
+
+    /**
+     * Returns the string values whose name Craft considers sensitive, using the same name check as
+     * redactIfSensitive(), so that a value reported elsewhere under another name is caught too.
+     *
+     * @param array<mixed> $values Values keyed by name
+     * @return list<string>
+     */
+    public function sensitiveValues(array $values): array
+    {
+        $sensitive = [];
+
+        foreach ($values as $name => $value) {
+            if (is_string($value) && $value !== '' && $this->redactIfSensitive((string)$name, $value) !== $value) {
+                $sensitive[] = $value;
+            }
+        }
+
+        return $sensitive;
+    }
+
+    /**
+     * Replaces every occurrence of a known secret in the report's string values with `[redacted]`,
+     * and then the password in any URL that carries one.
      *
      * This is a backstop behind the redaction each section already does, for a secret that turns up
      * somewhere nobody expected, such as an alias, an environment value or a status check's meta.
+     * Each secret is also matched in its URL-encoded, HTML-escaped and JSON-escaped spellings.
      * Secrets shorter than REDACT_MIN_SECRET_LENGTH are ignored, so a trivial value such as an empty
      * or one-word database password cannot mangle unrelated parts of the report.
      *
@@ -149,24 +271,55 @@ class Report extends Component
             fn($secret) => is_string($secret) && strlen($secret) >= self::REDACT_MIN_SECRET_LENGTH,
         )));
 
-        if ($secrets === []) {
-            return $report;
-        }
+        $spellings = [];
 
-        // phpinfo() values are read from its HTML output, where a secret appears entity-encoded, and
-        // phpInfo() then turns `&#039;` into a space. Those spellings are redacted too.
         foreach ($secrets as $secret) {
-            $encoded = htmlspecialchars($secret, ENT_QUOTES);
-            $secrets[] = $encoded;
-            $secrets[] = str_replace('&#039;', ' ', $encoded);
+            $spellings[] = $secret;
+            $spellings[] = rawurlencode($secret);
+            $spellings[] = urlencode($secret);
+            $spellings[] = htmlspecialchars($secret, ENT_QUOTES);
+
+            foreach ([0, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE] as $flags) {
+                $json = json_encode($secret, $flags);
+
+                if (is_string($json)) {
+                    $spellings[] = substr($json, 1, -1);
+                }
+            }
         }
 
-        $secrets = array_values(array_unique($secrets));
+        $spellings = array_values(array_unique($spellings));
 
         // Longest first, so a secret that contains another is replaced whole.
-        usort($secrets, fn(string $a, string $b) => strlen($b) <=> strlen($a));
+        usort($spellings, fn(string $a, string $b) => strlen($b) <=> strlen($a));
 
-        return $this->redactValue($report, $secrets);
+        return $this->redactValue($report, $spellings);
+    }
+
+    /**
+     * Replaces the password in a URL's userinfo, as in `scheme://user:password@host`, and the value
+     * of an `auth`, `password` or `pass` query parameter, with `[redacted]`. The scheme, user name,
+     * host and every other part of the URL are kept, and a URL without credentials is unchanged.
+     */
+    public function redactUrlPasswords(string $value): string
+    {
+        if (!str_contains($value, '://') && !str_contains($value, '=')) {
+            return $value;
+        }
+
+        // The password runs to the last @ before the path, query or fragment, so that a password
+        // containing an @ is replaced in full.
+        $value = preg_replace(
+            '#([a-z][a-z0-9+.\-]*://[^\s:/?\#@]*:)[^\s/?\#]+@#i',
+            '$1[redacted]@',
+            $value,
+        ) ?? $value;
+
+        return preg_replace(
+            '#([?&;](?:auth|password|pass)=)[^&;\#\s]+#i',
+            '$1[redacted]',
+            $value,
+        ) ?? $value;
     }
 
     /**
@@ -175,7 +328,7 @@ class Report extends Component
     private function redactValue(mixed $value, array $secrets): mixed
     {
         if (is_string($value)) {
-            return str_replace($secrets, '[redacted]', $value);
+            return $this->redactUrlPasswords(str_replace($secrets, '[redacted]', $value));
         }
 
         if (is_array($value)) {
@@ -620,15 +773,26 @@ class Report extends Component
         return $mtime !== false ? date('c', $mtime) : null;
     }
 
-    protected function getSystemInfo(bool $expandPhpInfo = false): array
+    /**
+     * The PHP section of the system info. phpinfo() output is no longer reported. The `info` key
+     * stays, always null, so that the response keeps the shape that earlier API schemas describe.
+     *
+     * @return array{name: string, version: string, info: null}
+     */
+    protected function getPhpInfo(): array
+    {
+        return [
+            'name' => 'PHP',
+            'version' => App::phpVersion(),
+            'info' => null,
+        ];
+    }
+
+    protected function getSystemInfo(): array
     {
         $updatesService = Craft::$app->getUpdates();
         $info = [
-            'php' => [
-                'name' => 'PHP',
-                'version' => App::phpVersion(),
-                'info' => $expandPhpInfo ? $this->phpInfo() : null,
-            ],
+            'php' => $this->getPhpInfo(),
             'os' => [
                 'name' => PHP_OS,
                 'version' => php_uname('r'),
@@ -1002,105 +1166,6 @@ class Report extends Component
         $reqCheck->checkCraft();
 
         return $reqCheck->getResult()['requirements'];
-    }
-
-    public function phpInfo(): array
-    {
-        // Remove any arrays from $_ENV and $_SERVER to get around an "Array to string conversion" error
-        $envVals = [];
-        $serverVals = [];
-
-        foreach ($_ENV as $key => $value) {
-            if (is_array($value)) {
-                $envVals[$key] = $value;
-                $_ENV[$key] = 'Array';
-            }
-        }
-
-        foreach ($_SERVER as $key => $value) {
-            if (is_array($value)) {
-                $serverVals[$key] = $value;
-                $_SERVER[$key] = 'Array';
-            }
-        }
-
-        ob_start();
-        phpinfo(INFO_ALL);
-        $phpInfoStr = ob_get_clean();
-
-        // Put the original $_ENV and $_SERVER values back
-        foreach ($envVals as $key => $value) {
-            $_ENV[$key] = $value;
-        }
-        foreach ($serverVals as $key => $value) {
-            $_SERVER[$key] = $value;
-        }
-
-        $replacePairs = [
-            '#^.*<body>(.*)</body>.*$#ms' => '$1',
-            '#<h2>PHP License</h2>.*$#ms' => '',
-            '#<h1>Configuration</h1>#' => '',
-            "#\r?\n#" => '',
-            '#</(h1|h2|h3|tr)>#' => '</$1>' . "\n",
-            '# +<#' => '<',
-            "#[ \t]+#" => ' ',
-            '#&nbsp;#' => ' ',
-            '#  +#' => ' ',
-            '# class=".*?"#' => '',
-            '%&#039;%' => ' ',
-            '#<tr>(?:.*?)"src="(?:.*?)=(.*?)" alt="PHP Logo" /></a><h1>PHP Version (.*?)</h1>(?:\n+?)</td></tr>#' => '<h2>PHP Configuration</h2>' . "\n" . '<tr><td>PHP Version</td><td>$2</td></tr>' . "\n" . '<tr><td>PHP Egg</td><td>$1</td></tr>',
-            '#<h1><a href="(?:.*?)\?=(.*?)">PHP Credits</a></h1>#' => '<tr><td>PHP Credits Egg</td><td>$1</td></tr>',
-            '#<tr>(?:.*?)" src="(?:.*?)=(.*?)"(?:.*?)Zend Engine (.*?),(?:.*?)</tr>#' => '<tr><td>Zend Engine</td><td>$2</td></tr>' . "\n" . '<tr><td>Zend Egg</td><td>$1</td></tr>',
-            '# +#' => ' ',
-            '#<tr>#' => '%S%',
-            '#</tr>#' => '%E%',
-        ];
-
-        $phpInfoStr = preg_replace(array_keys($replacePairs), array_values($replacePairs), $phpInfoStr);
-
-        $sections = explode('<h2>', strip_tags($phpInfoStr, '<h2><th><td>'));
-        unset($sections[0]);
-
-        $phpInfo = [];
-        $security = Craft::$app->getSecurity();
-
-        foreach ($sections as $section) {
-            $heading = substr($section, 0, strpos($section, '</h2>'));
-
-            if (preg_match_all('#%S%(?:<td>(.*?)</td>)?(?:<td>(.*?)</td>)?(?:<td>(.*?)</td>)?%E%#', $section, $matches, PREG_SET_ORDER) !== 0) {
-                foreach ($matches as $row) {
-                    if (!isset($row[2])) {
-                        continue;
-                    }
-
-                    $value = $row[2];
-                    $name = $row[1];
-
-                    $phpInfo[$heading][$name] = $security->redactIfSensitive($name, $value);
-                }
-            }
-        }
-
-        return $this->filterPhpInfoSections($phpInfo);
-    }
-
-    /**
-     * Removes the phpinfo() sections that carry the environment. Name-based redaction cannot be
-     * trusted with those, because a secret only has to be stored under an unremarkable name to
-     * pass through it.
-     *
-     * @param array<string, mixed> $phpInfo Sections keyed by heading
-     * @return array<string, mixed>
-     */
-    public function filterPhpInfoSections(array $phpInfo): array
-    {
-        $dropped = array_map('strtolower', self::PHPINFO_DROPPED_SECTIONS);
-
-        return array_filter(
-            $phpInfo,
-            fn($heading) => !in_array(strtolower(trim((string)$heading)), $dropped, true),
-            ARRAY_FILTER_USE_KEY,
-        );
     }
 
     private function getCraftEdition(): string

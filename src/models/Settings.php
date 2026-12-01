@@ -51,6 +51,7 @@ class Settings extends Model
     public const REMOVED_SETTINGS = [
         'backupExcludeTables',
         'backupExcludePatterns',
+        'allowPhpInfo',
     ];
 
     // Public Properties
@@ -191,20 +192,23 @@ class Settings extends Model
     }
 
     /**
-     * Whether a request may ask for the expanded phpinfo() output. Off unless `allowPhpInfo` is set
-     * to `true` in the config file. There is deliberately no control panel setting for it.
+     * Describes the removed settings a config file still sets, and what ignoring each one means.
+     *
+     * @param list<string> $removed The result of removedSettingsIn()
      */
-    public function getAllowPhpInfo(): bool
+    public static function removedSettingsWarning(array $removed): string
     {
-        return self::phpInfoAllowed($this->getFileConfig());
-    }
+        $message = sprintf('config/phonehome.php sets %s, which Phone Home no longer supports.', implode(' and ', $removed));
 
-    /**
-     * @param array<string, mixed> $fileConfig
-     */
-    public static function phpInfoAllowed(array $fileConfig): bool
-    {
-        return ($fileConfig['allowPhpInfo'] ?? false) === true;
+        if (array_intersect($removed, ['backupExcludeTables', 'backupExcludePatterns']) !== []) {
+            $message .= ' The plugin no longer changes database backups, so those tables are included in full.';
+        }
+
+        if (in_array('allowPhpInfo', $removed, true)) {
+            $message .= ' phpinfo() output is no longer reported, so the setting has no effect.';
+        }
+
+        return $message;
     }
 
     /**

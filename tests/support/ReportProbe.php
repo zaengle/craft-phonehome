@@ -42,6 +42,14 @@ class ReportProbe extends Report
         return $this->getNpmInfo();
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    public function phpSection(): array
+    {
+        return $this->getPhpInfo();
+    }
+
     protected function getConfiguredNpmPath(): ?string
     {
         return $this->npmPath;
