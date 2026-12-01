@@ -12,6 +12,9 @@
 - The report-wide redaction of secrets is wider. Besides the plugin token, Craft's `securityKey` and the database password, it now covers the passwords of the Redis connections behind the cache and session components and a `redis` component, the secret settings of the system email transport such as the SMTP password, and the values of `additionalEnvKeys` whose names look sensitive by Craft's own check. Each secret is also matched in its URL-encoded, HTML-escaped and JSON-escaped forms.
 - The password in a URL of the form `scheme://user:password@host`, and the value of an `auth`, `password` or `pass` query parameter, are now redacted wherever they appear in the report. URLs without credentials are unchanged.
 
+- The Composer package now contains only what a site needs: the plugin's source, `composer.json`, the example config, the README, the changelog, the licence and the security policy. Tests, docs, workflows and development config are left out through `.gitattributes`.
+- The copies of the remediation and verification workflows and the `tools/site-verification` runner are removed from this repository. They moved to [zaengle/phone-home-workflows](https://github.com/zaengle/phone-home-workflows), which sites already call.
+
 ## [1.9.0] - 2026-11-30
 
 This release hardens how the plugin authenticates requests and what it reports, and removes backup exclusions. The API schema moves to 1.7.0.
