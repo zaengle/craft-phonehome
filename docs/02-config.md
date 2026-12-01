@@ -30,7 +30,7 @@ return [
   ],
 ];
 ```
-- `allowPhpInfo` - set to `true` to let an API request ask for the expanded `phpinfo()` output with `expandPhpInfo`. It is off by default, and it can only be set in `config/phonehome.php`; there is no control panel setting for it. Even when it is on, the sections that carry the environment, server variables and request headers are never reported.
+- `allowPhpInfo` - this setting is no longer supported, because the plugin no longer reports `phpinfo()` output. A config file that still sets it keeps loading, and the plugin log records a warning at most once a day until it is removed.
 
 ## Queue status check thresholds
 

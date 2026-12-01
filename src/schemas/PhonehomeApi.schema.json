@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "title": "Phone Home API Response Schema",
   "description": "Schema for the Phone Home API response (output of Report::getInfo() method)",
   "definitions": {
@@ -217,7 +217,7 @@
                 "object",
                 "null"
               ],
-              "description": "Detailed PHP information (only included if expandPhpInfo is true)"
+              "description": "Deprecated. Always null since API version 1.8.0, because phpinfo() output is no longer reported. The key is kept so that existing consumers keep validating."
             }
           }
         },

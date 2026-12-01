@@ -38,9 +38,7 @@ If you are checking a site from outside, a 404 is the expected answer to any req
 
 ### Request Options
 
-When making a request to the `/actions/phonehome/api` endpoint, you can include the following options in the request body:
-
-- `expandPhpInfo` (boolean): When set to `true`, the response includes detailed PHP information in the `system.php.info` field. This is honoured only on a site whose `config/phonehome.php` sets `allowPhpInfo` to `true`. Everywhere else the parameter is ignored, exactly as if it had not been sent, and `system.php.info` is `null`. Even when it is allowed, the `Environment`, `PHP Variables`, `Apache Environment` and `HTTP Headers Information` sections are never included. Default is `false`.
+Earlier versions accepted an `expandPhpInfo` option in the request body that added `phpinfo()` output to the response. The plugin no longer reports `phpinfo()` output. The option is still accepted and is ignored, and `system.php.info` is always `null`.
 
 ## API Schema
 
@@ -526,6 +524,21 @@ A value starting with `/` outside the project root is left as it is only when th
 means `@web` or any alias ending in `Url`, such as `@uploadsUrl` pointing at `/uploads`. Every other such value is
 treated as a server path and given as `(outside project root)`.
 
-As a last line of defence, any string anywhere in the report that contains the plugin token, Craft's
-`securityKey` or the database password has that value replaced with `[redacted]`. Secrets shorter than eight
-characters are skipped, so that a trivial value cannot corrupt unrelated parts of the report.
+As a last line of defence, any string anywhere in the report that contains one of the site's known secrets has
+that value replaced with `[redacted]`. The known secrets are these:
+
+- The plugin token, Craft's `securityKey` and the database password.
+- The password of the Redis connection behind the cache component, the session component and a `redis`
+  component, when any of them uses Redis.
+- The settings of the system email transport whose names look sensitive, such as the SMTP password, resolved from
+  any environment variable reference.
+- The values of the `additionalEnvKeys` variables whose names look sensitive, using the same name check Craft
+  uses to mask values elsewhere.
+
+Each secret is matched as it is and in its URL-encoded, HTML-escaped and JSON-escaped forms. Secrets shorter than
+eight characters are skipped, so that a trivial value cannot corrupt unrelated parts of the report. A secret that
+cannot be read, because the component is missing or fails to load, is skipped and the failure is logged.
+
+After that, the password in any URL of the form `scheme://user:password@host` is replaced with `[redacted]`, as is
+the value of an `auth`, `password` or `pass` query parameter. The rest of the URL is kept, and a URL without
+credentials is unchanged.
