@@ -109,7 +109,7 @@ class RevisionResolver
      * A SHA-256 of every locked package, as one `name version reference` line each, sorted.
      *
      * The deployment runner computes the same fingerprint from the lock file it expects
-     * (`fingerprintLock` in tools/site-verification/src/deployed.ts), so the two must stay in step.
+     * (`fingerprintLock` in tools/site-verification/src/deployed.ts in zaengle/phone-home-workflows), so the two must stay in step.
      * The reference is the source or dist commit, which is what moves when a `dev-` branch
      * version is updated without its version string changing. Null when nothing is locked.
      *

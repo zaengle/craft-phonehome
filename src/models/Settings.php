@@ -51,6 +51,7 @@ class Settings extends Model
     public const REMOVED_SETTINGS = [
         'backupExcludeTables',
         'backupExcludePatterns',
+        'allowPhpInfo',
     ];
 
     // Public Properties
@@ -63,8 +64,8 @@ class Settings extends Model
     public int|string $queuePendingCriticalThreshold = 50;
     public int|string $queuePendingWarningThreshold = 20;
     /**
-     * @var string[] Environment variables to report in `meta`. This setting is read only from the
-     * config file, and the values it reports are redacted.
+     * @var string[] Environment variables to report in `meta`, which only the full report carries.
+     * This setting is read only from the config file, and the values it reports are redacted.
      */
     public array $additionalEnvKeys = [];
 
@@ -166,6 +167,17 @@ class Settings extends Model
     }
 
     /**
+     * Whether the site has opted in to the full report, which adds `meta` and the rest of `system`
+     * to the fields the dashboard uses. It is read only from `fullReport` in the config file, so a
+     * value saved through the control panel or project config, or anything in a request, is ignored.
+     * There is deliberately no property for it, so Craft never saves it to project config.
+     */
+    public function getFullReport(): bool
+    {
+        return App::parseBooleanEnv($this->getFileConfig()['fullReport'] ?? false) === true;
+    }
+
+    /**
      * @param array<string, mixed> $fileConfig
      * @return array<mixed>
      */
@@ -191,30 +203,34 @@ class Settings extends Model
     }
 
     /**
-     * Whether a request may ask for the expanded phpinfo() output. Off unless `allowPhpInfo` is set
-     * to `true` in the config file. There is deliberately no control panel setting for it.
+     * Describes the removed settings a config file still sets, and what ignoring each one means.
+     *
+     * @param list<string> $removed The result of removedSettingsIn()
      */
-    public function getAllowPhpInfo(): bool
+    public static function removedSettingsWarning(array $removed): string
     {
-        return self::phpInfoAllowed($this->getFileConfig());
+        $message = sprintf('config/phonehome.php sets %s, which Phone Home no longer supports.', implode(' and ', $removed));
+
+        if (array_intersect($removed, ['backupExcludeTables', 'backupExcludePatterns']) !== []) {
+            $message .= ' The plugin no longer changes database backups, so those tables are included in full.';
+        }
+
+        if (in_array('allowPhpInfo', $removed, true)) {
+            $message .= ' phpinfo() output is no longer reported, so the setting has no effect.';
+        }
+
+        return $message;
     }
 
     /**
-     * @param array<string, mixed> $fileConfig
-     */
-    public static function phpInfoAllowed(array $fileConfig): bool
-    {
-        return ($fileConfig['allowPhpInfo'] ?? false) === true;
-    }
-
-    /**
-     * Requires a literal token to be long enough to resist guessing. A `$VAR` reference is checked
-     * for shape only. Short tokens already in use are still accepted at request time, with a
-     * warning, so this only stops a weak token from being saved.
+     * Accepts only an environment variable reference, such as `$PHONEHOME_TOKEN`, for a token
+     * entered on the settings page. Plugin settings are saved to project config, which sites commit
+     * to their repositories, so a token typed in as a value would be committed with them. A token
+     * already stored as a value keeps working at request time, with a warning, so this only stops
+     * a new one from being saved.
      *
      * A token set in `config/phonehome.php` is not checked here. The settings page cannot edit it,
-     * so an error would only stop the other settings from being saved; the request-time warning
-     * covers that case instead.
+     * so an error would only stop the other settings from being saved.
      */
     public function validateToken(string $attribute): void
     {
@@ -232,11 +248,19 @@ class Settings extends Model
     /**
      * Whether the token comes from `config/phonehome.php` rather than from the settings page.
      */
-    protected function tokenSetInConfigFile(): bool
+    public function tokenSetInConfigFile(): bool
     {
-        $config = Craft::$app->getConfig()->getConfigFromFile('phonehome');
+        return array_key_exists('token', $this->getFileConfig());
+    }
 
-        return is_array($config) && array_key_exists('token', $config);
+    /**
+     * Whether the token is stored in project config as a value rather than as an environment
+     * variable reference. A token set in `config/phonehome.php` never counts, because it is not
+     * saved to project config.
+     */
+    public function getTokenStoredAsLiteral(): bool
+    {
+        return !$this->tokenSetInConfigFile() && TokenCheck::isLiteral($this->token);
     }
 
     /**
@@ -246,6 +270,17 @@ class Settings extends Model
     public function getToken(): ?string
     {
         return TokenCheck::normaliseConfigured(App::parseEnv($this->token), $this->token);
+    }
+
+    /**
+     * Whether the resolved token is set but shorter than TokenCheck::MIN_LENGTH, so that every
+     * request is refused until it is replaced.
+     */
+    public function getTokenTooShort(): bool
+    {
+        $token = $this->getToken();
+
+        return $token !== null && TokenCheck::isShort($token);
     }
 
     /**

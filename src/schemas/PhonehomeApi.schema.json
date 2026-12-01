@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "version": "1.7.0",
+  "version": "2.0.0",
   "title": "Phone Home API Response Schema",
-  "description": "Schema for the Phone Home API response (output of Report::getInfo() method)",
+  "description": "Schema for the Phone Home API response (output of Report::getInfo()). By default the response carries only the fields the Phone Home dashboard and the site verification runner use, and `system` carries only `os` and `database`. The properties described as full-report only are present only when the site sets `fullReport` to true in config/phonehome.php.",
   "definitions": {
     "npmPackage": {
       "type": "object",
@@ -31,6 +31,7 @@
   "type": "object",
   "required": [
     "api_version",
+    "build_id",
     "timestamp",
     "php_version",
     "craft_version",
@@ -45,13 +46,17 @@
     "plugins",
     "modules",
     "updates",
-    "meta",
-    "status_checks"
+    "status_checks",
+    "verification",
+    "verification_coverage"
   ],
   "properties": {
     "build_id": {
-      "type": "string",
-      "description": "The unique build ID for currently deployed code"
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The unique build ID for currently deployed code, or null when the site does not set one"
     },
     "api_version": {
       "type": "string",
@@ -199,28 +204,8 @@
     },
     "system": {
       "type": "object",
-      "description": "System information",
+      "description": "System information. The default report carries only `os` and `database`; the other keys are full-report only.",
       "properties": {
-        "php": {
-          "type": "object",
-          "properties": {
-            "name": {
-              "type": "string",
-              "description": "The name of the PHP interpreter"
-            },
-            "version": {
-              "type": "string",
-              "description": "The PHP version"
-            },
-            "info": {
-              "type": [
-                "object",
-                "null"
-              ],
-              "description": "Detailed PHP information (only included if expandPhpInfo is true)"
-            }
-          }
-        },
         "os": {
           "type": "object",
           "properties": {
@@ -282,6 +267,20 @@
             }
           }
         },
+        "php": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The name of the PHP interpreter"
+            },
+            "version": {
+              "type": "string",
+              "description": "The PHP version"
+            }
+          },
+          "description": "The PHP interpreter. Only present when the site sets `fullReport` to true in config/phonehome.php."
+        },
         "image": {
           "type": "object",
           "properties": {
@@ -293,7 +292,8 @@
               "type": "string",
               "description": "The image driver version"
             }
-          }
+          },
+          "description": "The image driver. Only present when the site sets `fullReport` to true in config/phonehome.php."
         },
         "craft": {
           "type": "object",
@@ -356,13 +356,18 @@
               },
               "description": "The Craft CMS aliases. An absolute path inside the project root is given relative to it, and any other absolute path is given as \"(outside project root)\"."
             }
-          }
+          },
+          "description": "Craft CMS version, update status, requirements and aliases. Only present when the site sets `fullReport` to true in config/phonehome.php."
         }
       },
       "additionalProperties": {
         "type": "string",
-        "description": "Additional system information (Yii, Twig, Guzzle versions if available)"
-      }
+        "description": "Additional dependency versions (Yii, Twig, Guzzle) when available. Only present when the site sets `fullReport` to true in config/phonehome.php."
+      },
+      "required": [
+        "os",
+        "database"
+      ]
     },
     "plugins": {
       "type": "object",
@@ -470,7 +475,7 @@
         "object",
         "array"
       ],
-      "description": "Additional metadata from environment variables",
+      "description": "Additional metadata from the environment variables named by `additionalEnvKeys`. Only present when the site sets `fullReport` to true in config/phonehome.php.",
       "additionalProperties": {
         "type": "string"
       }

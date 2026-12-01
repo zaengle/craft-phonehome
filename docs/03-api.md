@@ -29,16 +29,37 @@ Major/minor/patch versions will always be reflected in the plugin release versio
 - Requests must include the correct Bearer token in a `x-auth-token` header.
 - Requests must accept JSON responses.
 - Outside dev mode, every request that fails authentication is answered with 404 Not Found. A missing token, a wrong token and a site with no token configured all get the same answer, so the endpoint does not reveal that the plugin is installed.
+- That 404 is the same one Craft gives an action route that does not exist, with the message "Page not found.", and it is the same whether the system is live or offline.
+- A request with the right token is answered while the system is offline as well as while it is live.
 - In dev mode, the same failures are answered with 401 Unauthorized and a message that says which check failed.
 - A site with no token configured rejects every request. An empty header never matches.
+- A site whose token is shorter than 32 characters also rejects every request, even one with the matching token. In dev mode the 401 message says that the configured token is too short.
+- Failed requests are logged, at most once every five minutes for each address, as described in [Failed authentication attempts](./02-config#failed-authentication-attempts).
 
 If you are checking a site from outside, a 404 is the expected answer to any request without the right token, and it is not a sign that the API is broken. Check the token first, or turn on dev mode in a local environment to see which check failed.
 
 ### Request Options
 
-When making a request to the `/actions/phonehome/api` endpoint, you can include the following options in the request body:
+Earlier versions accepted an `expandPhpInfo` option in the request body that added `phpinfo()` output to the response. The plugin no longer reports `phpinfo()` output. The option is still accepted and is ignored. No request option changes what the response contains.
 
-- `expandPhpInfo` (boolean): When set to `true`, the response includes detailed PHP information in the `system.php.info` field. This is honoured only on a site whose `config/phonehome.php` sets `allowPhpInfo` to `true`. Everywhere else the parameter is ignored, exactly as if it had not been sent, and `system.php.info` is `null`. Even when it is allowed, the `Environment`, `PHP Variables`, `Apache Environment` and `HTTP Headers Information` sections are never included. Default is `false`.
+## Default and full reports
+
+Since API version 2.0.0, the response contains only the fields the Phone Home dashboard uses by default. These are the top-level fields:
+
+- `api_version`, `build_id`, `timestamp`, `php_version`, `craft_version`, `craft_edition`, `ip_address`, `environment`, `dev_mode` and `composer_lock_updated`.
+- `revision`, `npm`, `plugins`, `modules`, `updates` and `status_checks`.
+- `verification` and `verification_coverage`, which the site verification runner reads.
+- `system`, which carries only `os` and `database`.
+
+A site can opt in to the full report by setting `fullReport` to `true` in `config/phonehome.php`. The full report adds these fields to the default ones:
+
+- `meta`, which holds the values of the environment variables named by `additionalEnvKeys`.
+- `system.php`, `system.image` and `system.craft`, which hold the PHP version, the image driver, Craft's update status, its requirements and its aliases.
+- The Yii, Twig and Guzzle versions, as further keys of `system`, when they are available.
+
+The full report is meant as a troubleshooting aid. It can only be turned on from the site's config file, never from the control panel or by a request, so a site should turn it on while it is needed and off again afterwards. The same redaction runs on both shapes.
+
+The schema declares both shapes. Its `required` list is the default report, and the fields that only the full report carries are optional and say so in their descriptions.
 
 ## API Schema
 
@@ -59,9 +80,12 @@ The site verification runner waits for the commit when the environment reports o
 
 ## Sample API Response
 
+This is a default response. A full report adds the fields listed under [Default and full reports](#default-and-full-reports).
+
  ```json
 {
-    "api_version": "1.0.0",
+    "api_version": "2.0.0",
+    "build_id": null,
     "timestamp": "2025-07-18T09:01:52-04:00",
     "php_version": "8.3.6",
     "craft_version": "5.8.6",
@@ -94,304 +118,15 @@ The site verification runner waits for the commit when the environment reports o
         }
     },
     "system": {
-        "php": {
-            "name": "PHP",
-            "version": "8.8.6",
-            "info": null
-        },
         "os": {
             "name": "Linux",
             "version": "5.4.0-150-generic"
         },
         "database": {
             "name": "MySQL",
-            "version": "8.0.42"
-        },
-        "image": {
-            "name": "Imagick",
-            "version": "3.7.0 (ImageMagick 6.9.10-23)"
-        },
-        "craft": {
-            "version": "5.8.6",
-            "edition": "Pro",
-            "update_status": {
-                "total_available_updates": 1,
-                "pending_migrations": [],
-                "was_craft_breakpoint_skipped": false,
-                "is_update_pending": false,
-                "is_craft_update_pending": false,
-                "is_plugin_update_pending": false,
-                "is_critical_update_available": false
-            },
-            "requirements": [
-                {
-                    "name": "PHP 8.2+",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "PHP 8.2 or later is required.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "MySQL 8.0.17+",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "MySQL 8.0.17 or higher is required to run Craft CMS.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "MySQL InnoDB support",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "Craft CMS requires the MySQL InnoDB storage engine to run.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "MySQL timezone support",
-                    "mandatory": false,
-                    "condition": false,
-                    "memo": "MySQL should be configured with <a rel='noopener' target='_blank' href='https://dev.mysql.com/doc/refman/8.0/en/time-zone-support.html'>full timezone support</a>.",
-                    "error": false,
-                    "warning": true
-                },
-                {
-                    "name": "Sensitive folders should not be publicly accessible",
-                    "mandatory": false,
-                    "condition": true,
-                    "memo": "All of your Craft folders appear to be above your web root.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "BCMath extension",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.bc.php\">BCMath</a> extension is required.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "ctype extension",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.ctype.php\">ctype</a> extension is required.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "cURL extension",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.curl.php\">cURL</a> extension is required.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "DOM extension",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.dom.php\">DOM</a> extension is required.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "Fileinfo extension",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.fileinfo.php\">Fileinfo</a> extension required.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "GD extension or ImageMagick extension",
-                    "mandatory": false,
-                    "condition": true,
-                    "memo": "When using Craft's default image transformer, the <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.image.php\">GD</a> or <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.imagick.php\">ImageMagick</a> extension is required. ImageMagick is recommended as it adds animated GIF support, and preserves 8-bit and 24-bit PNGs during image transforms.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "iconv extension",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "<a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.iconv.php\">iconv</a> is required for more robust character set conversion support.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "Intl extension",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.intl.php\">Intl</a> extension (version 1.0.2+) is recommended.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "JSON extension",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.json.php\">JSON</a> extension is required for JSON encoding and decoding.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "Multibyte String extension (with Function Overloading disabled)",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "Craft CMS requires the <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.mbstring.php\">Multibyte String</a> extension with <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/mbstring.overload.php\">Function Overloading</a> disabled in order to run.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "OPcache extension (with save_comments)",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://www.php.net/manual/en/opcache.configuration.php#ini.opcache.save-comments\">opcache.save_comments</a> configuration setting must be enabled.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "OpenSSL extension",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.openssl.php\">OpenSSL</a> extension is required.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "PCRE extension (with UTF-8 support)",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.pcre.php\">PCRE</a> extension is required and it must be compiled to support UTF-8.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "PDO extension",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.pdo.php\">PDO</a> extension is required.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "PDO MySQL extension",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/ref.pdo-mysql.php\">PDO MySQL</a> extension is required.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "Reflection extension",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/class.reflectionextension.php\">Reflection</a> extension is required.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "SPL extension",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.spl.php\">SPL</a> extension is required.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "Zip extension",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/book.zip.php\">zip</a> extension is required for zip and unzip operations.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "ignore_user_abort()",
-                    "mandatory": false,
-                    "condition": true,
-                    "memo": "<a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/function.ignore-user-abort.php\">ignore_user_abort()</a> must be enabled in your PHP configuration for the native web-based queue runner to work.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "password_hash()",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/function.password-hash.php\">password_hash()</a> function is required so Craft can create secure passwords.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "proc_close()",
-                    "mandatory": false,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/function.proc-close.php\">proc_close()</a> function is required for Plugin Store operations as well as sending emails.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "proc_get_status()",
-                    "mandatory": false,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/function.proc-get-status.php\">proc_get_status()</a> function is required for Plugin Store operations as well as sending emails.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "proc_open()",
-                    "mandatory": false,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/function.proc-open.php\">proc_open()</a> function is required for Plugin Store operations as well as sending emails.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "proc_terminate()",
-                    "mandatory": false,
-                    "condition": true,
-                    "memo": "The <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/function.proc-terminate.php\">proc_terminate()</a> function is required for Plugin Store operations as well as sending emails.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "allow_url_fopen",
-                    "mandatory": false,
-                    "condition": "1",
-                    "memo": "<a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/filesystem.configuration.php#ini.allow-url-fopen\">allow_url_fopen</a> must be enabled in your PHP configuration for Plugin Store and updating operations.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "ini_set calls",
-                    "mandatory": true,
-                    "condition": true,
-                    "memo": "Calls to <a rel=\"noopener\" target=\"_blank\" href=\"https://php.net/manual/en/function.ini-set.php\">ini_set</a> are working correctly.",
-                    "error": false,
-                    "warning": false
-                },
-                {
-                    "name": "Memory Limit",
-                    "mandatory": false,
-                    "condition": true,
-                    "memo": "Craft requires a minimum PHP memory limit of 256M. The memory_limit directive in php.ini is currently set to 512M.",
-                    "error": false,
-                    "warning": false
-                }
-            ],
-            "aliases": {
-                "@app": "vendor/craftcms/cms/src",
-                "@appicons": "vendor/craftcms/cms/src/icons/solid",
-                "@web": "https://example.com",
-                "@tmp": "(outside project root)",
-                // ... other aliases
-            }
-        },
-        "Yii": "2.0.52",
-        "Twig": "v3.15.0",
-        "Guzzle": "7.9.3"
+            "version": "8.0.42",
+            "row_formats": null
+        }
     },
     "plugins": {
         "conventions": {
@@ -455,8 +190,7 @@ The site verification runner waits for the commit when the environment reports o
             "critical": false,
             "release_date": "2025-07-15T10:00:00-04:00"
         }
-    ],
-    "meta": []
+    ]
 }
 ```
 
@@ -518,12 +252,27 @@ there. The fragment is kept, so a git dependency such as `git+https://host/repo.
 
 ### Redaction
 
-The report never includes an absolute server path in `system.craft.aliases`. An alias that points inside the
+The full report never includes an absolute server path in `system.craft.aliases`. An alias that points inside the
 project root is given relative to it, and one that points anywhere else is given as `(outside project root)`.
 A value starting with `/` outside the project root is left as it is only when the alias is named as a URL, which
 means `@web` or any alias ending in `Url`, such as `@uploadsUrl` pointing at `/uploads`. Every other such value is
 treated as a server path and given as `(outside project root)`.
 
-As a last line of defence, any string anywhere in the report that contains the plugin token, Craft's
-`securityKey` or the database password has that value replaced with `[redacted]`. Secrets shorter than eight
-characters are skipped, so that a trivial value cannot corrupt unrelated parts of the report.
+As a last line of defence, any string anywhere in the report that contains one of the site's known secrets has
+that value replaced with `[redacted]`. The known secrets are these:
+
+- The plugin token, Craft's `securityKey` and the database password.
+- The password of the Redis connection behind the cache component, the session component and a `redis`
+  component, when any of them uses Redis.
+- The settings of the system email transport whose names look sensitive, such as the SMTP password, resolved from
+  any environment variable reference.
+- The values of the `additionalEnvKeys` variables whose names look sensitive, using the same name check Craft
+  uses to mask values elsewhere.
+
+Each secret is matched as it is and in its URL-encoded, HTML-escaped and JSON-escaped forms. Secrets shorter than
+eight characters are skipped, so that a trivial value cannot corrupt unrelated parts of the report. A secret that
+cannot be read, because the component is missing or fails to load, is skipped and the failure is logged.
+
+After that, the password in any URL of the form `scheme://user:password@host` is replaced with `[redacted]`, as is
+the value of an `auth`, `password` or `pass` query parameter. The rest of the URL is kept, and a URL without
+credentials is unchanged.

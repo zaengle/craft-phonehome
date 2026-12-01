@@ -89,7 +89,7 @@ class RevisionResolverTest extends TestCase
         'packages-dev' => [['name' => 'craftcms/generator', 'version' => '2.1.0']],
     ];
 
-    /** tools/site-verification/tests/unit/deployed.spec.ts expects exactly this for the same lock. */
+    /** zaengle/phone-home-workflows' tools/site-verification/tests/unit/deployed.spec.ts expects exactly this for the same lock. */
     private const FIXTURE_FINGERPRINT = 'cf1210f2911d689f1bed30f33456f7710405cd69ed55eef06702a37ba9f56ade';
 
     public function testTheLockHashFingerprintsTheLockedPackages(): void

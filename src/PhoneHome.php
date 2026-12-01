@@ -126,8 +126,9 @@ class PhoneHome extends BasePlugin
      *
      * The backup exclusion settings used to keep table data out of `craft db/backup`. They are
      * ignored now, so a site that relied on them is dumping those tables in full again, and nothing
-     * else would say so. The warning is written at most once a day, so that a cron running
-     * `craft queue/run` every minute, or a busy site, does not fill the log with it.
+     * else would say so. `allowPhpInfo` is ignored because phpinfo() output is no longer reported.
+     * The warning is written at most once a day, so that a cron running `craft queue/run` every
+     * minute, or a busy site, does not fill the log with it.
      */
     private function warnAboutRemovedSettings(): void
     {
@@ -145,10 +146,7 @@ class PhoneHome extends BasePlugin
         }
 
         if ($due) {
-            self::warning(sprintf(
-                'config/phonehome.php sets %s, which Phone Home no longer supports. The plugin no longer changes database backups, so those tables are included in full.',
-                implode(' and ', $removed),
-            ));
+            self::warning(Settings::removedSettingsWarning($removed));
         }
     }
 
