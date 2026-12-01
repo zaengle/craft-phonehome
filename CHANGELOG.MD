@@ -4,6 +4,9 @@
 
 - Outside dev mode, a request that fails authentication now gets the same response that Craft gives an action route that does not exist. The 404 carries Craft's "Page not found." message, where before its message was empty.
 - The API endpoints now accept anonymous requests while the system is offline, so the token check decides the answer in both states. Before, an offline site answered any request to the endpoints with a 503, whereas Craft answers an action route that does not exist with a 404. A request with the right token is now answered while the system is offline.
+- The token field on the settings page accepts only an environment variable reference, such as `$PHONEHOME_TOKEN`, so that the token is kept out of project config. A token entered as a value, an `@alias` and the `${NAME}` form are refused. Setting the token in `config/phonehome.php` is still supported.
+- A token already saved on the settings page as a value keeps working. The settings page no longer displays it, and shows a warning asking for an environment variable reference instead, and the plugin log records a warning on each authenticated request until it is replaced.
+- The settings page renders again. In 1.9.0 its template contained a comment that Twig does not allow inside an expression, so the page failed to compile.
 
 ## [1.9.0] - 2026-11-30
 

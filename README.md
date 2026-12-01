@@ -26,6 +26,8 @@ return [
 
 Use a random token of at least 32 characters, for example the output of `openssl rand -hex 32`.
 
+The plugin's settings page also accepts the token, but only as an environment variable reference such as `$PHONEHOME_TOKEN`, so that the token is kept out of project config.
+
 ## Documentation
 
 [See the full documentation online](https://craft-phonehome-docs.zaengle.com/) or in the [`docs/`](./docs/index.md) directory of this repository.
