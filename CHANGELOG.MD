@@ -1,8 +1,8 @@
 # Release Notes for Craft Phone Home Plugin
 
-## Unreleased
+## [2.0.0] - 2026-12-01
 
-The next release must be 2.0.0, because the API schema moves to 2.0.0 and the schema's major version must match the plugin's.
+This release returns only the fields the Phone Home dashboard uses by default, tightens how the plugin takes and checks its token, stops reporting `phpinfo()` and widens redaction, and fixes the settings page that 1.9.0 broke. The API schema moves to 2.0.0, so this is a major release.
 
 ### Breaking
 
