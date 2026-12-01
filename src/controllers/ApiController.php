@@ -72,10 +72,15 @@ class ApiController extends Controller
     {
         $provided = Craft::$app->getRequest()->getHeaders()->get('X-Auth-Token');
         $provided = is_string($provided) ? $provided : null;
-        $configured = PhoneHome::$plugin->getSettings()->getToken();
+        $settings = PhoneHome::$plugin->getSettings();
+        $configured = $settings->getToken();
 
         switch (TokenCheck::decide($provided, $configured, App::devMode())) {
             case TokenDecision::Accept:
+                if ($settings->getTokenStoredAsLiteral()) {
+                    PhoneHome::warning('The Phone Home token is saved in project config as a value. Store it in an environment variable and enter it on the plugin settings page as $VARIABLE_NAME, or set it in config/phonehome.php.');
+                }
+
                 if ($configured !== null && TokenCheck::isShort($configured)) {
                     PhoneHome::warning(sprintf(
                         'The Phone Home token is shorter than %d characters. Replace it with a longer random value.',

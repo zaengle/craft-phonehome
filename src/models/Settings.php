@@ -208,13 +208,14 @@ class Settings extends Model
     }
 
     /**
-     * Requires a literal token to be long enough to resist guessing. A `$VAR` reference is checked
-     * for shape only. Short tokens already in use are still accepted at request time, with a
-     * warning, so this only stops a weak token from being saved.
+     * Accepts only an environment variable reference, such as `$PHONEHOME_TOKEN`, for a token
+     * entered on the settings page. Plugin settings are saved to project config, which sites commit
+     * to their repositories, so a token typed in as a value would be committed with them. A token
+     * already stored as a value keeps working at request time, with a warning, so this only stops
+     * a new one from being saved.
      *
      * A token set in `config/phonehome.php` is not checked here. The settings page cannot edit it,
-     * so an error would only stop the other settings from being saved; the request-time warning
-     * covers that case instead.
+     * so an error would only stop the other settings from being saved.
      */
     public function validateToken(string $attribute): void
     {
@@ -232,11 +233,19 @@ class Settings extends Model
     /**
      * Whether the token comes from `config/phonehome.php` rather than from the settings page.
      */
-    protected function tokenSetInConfigFile(): bool
+    public function tokenSetInConfigFile(): bool
     {
-        $config = Craft::$app->getConfig()->getConfigFromFile('phonehome');
+        return array_key_exists('token', $this->getFileConfig());
+    }
 
-        return is_array($config) && array_key_exists('token', $config);
+    /**
+     * Whether the token is stored in project config as a value rather than as an environment
+     * variable reference. A token set in `config/phonehome.php` never counts, because it is not
+     * saved to project config.
+     */
+    public function getTokenStoredAsLiteral(): bool
+    {
+        return !$this->tokenSetInConfigFile() && TokenCheck::isLiteral($this->token);
     }
 
     /**

@@ -89,25 +89,58 @@ class TokenCheckTest extends TestCase
     /**
      * @dataProvider settingsProvider
      */
-    public function testSettingsError(?string $value, bool $valid): void
+    public function testSettingsError(?string $value, ?string $expected): void
     {
-        self::assertSame($valid, TokenCheck::settingsError($value) === null);
+        self::assertSame($expected, TokenCheck::settingsError($value));
+    }
+
+    /**
+     * @return array<string, array{string|null, string|null}>
+     */
+    public static function settingsProvider(): array
+    {
+        return [
+            'an env var reference' => ['$PHONEHOME_TOKEN', null],
+            'an env var reference with surrounding space' => [' $PHONEHOME_TOKEN ', null],
+            'a lowercase env var reference' => ['$phonehome_token', null],
+            'a long literal' => [self::TOKEN, TokenCheck::LITERAL_ERROR],
+            'a short literal' => ['abc123', TokenCheck::LITERAL_ERROR],
+            'an alias' => ['@phonehomeToken', TokenCheck::LITERAL_ERROR],
+            'a literal containing a reference' => ['token-$PHONEHOME_TOKEN', TokenCheck::LITERAL_ERROR],
+            'the braced form, which Craft does not resolve' => ['${PHONEHOME_TOKEN}', TokenCheck::REFERENCE_SHAPE_ERROR],
+            'a reference with a path suffix' => ['$PHONEHOME_TOKEN/extra', TokenCheck::REFERENCE_SHAPE_ERROR],
+            'a malformed env var reference' => ['$PHONEHOME-TOKEN', TokenCheck::REFERENCE_SHAPE_ERROR],
+            'a reference starting with a digit' => ['$1TOKEN', TokenCheck::REFERENCE_SHAPE_ERROR],
+            'a bare dollar sign' => ['$', TokenCheck::REFERENCE_SHAPE_ERROR],
+            'blank is left to the required rule' => ['', null],
+            'whitespace is left to the required rule' => ['   ', null],
+            'null is left to the required rule' => [null, null],
+        ];
+    }
+
+    /**
+     * @dataProvider literalProvider
+     */
+    public function testIsLiteral(?string $value, bool $expected): void
+    {
+        self::assertSame($expected, TokenCheck::isLiteral($value));
     }
 
     /**
      * @return array<string, array{string|null, bool}>
      */
-    public static function settingsProvider(): array
+    public static function literalProvider(): array
     {
         return [
             'a long literal' => [self::TOKEN, true],
-            'a short literal' => ['abc123', false],
-            'one character short' => [str_repeat('x', TokenCheck::MIN_LENGTH - 1), false],
-            'an env var reference' => ['$PHONEHOME_TOKEN', true],
-            'a malformed env var reference' => ['$PHONEHOME-TOKEN', false],
-            'a bare dollar sign' => ['$', false],
-            'blank is left to the required rule' => ['', true],
-            'null is left to the required rule' => [null, true],
+            'a short literal' => ['abc123', true],
+            'an alias' => ['@phonehomeToken', true],
+            'a malformed reference' => ['$PHONEHOME-TOKEN', true],
+            'the braced form' => ['${PHONEHOME_TOKEN}', true],
+            'an env var reference' => ['$PHONEHOME_TOKEN', false],
+            'blank' => ['', false],
+            'whitespace' => ['  ', false],
+            'null' => [null, false],
         ];
     }
 }

@@ -10,17 +10,25 @@
 
 {% from _self import configWarning %}
 
+{#
+  Only an environment variable reference is ever shown in the token field. A token from the config file
+  is usually the resolved secret, and a token stored as a value is the secret itself, so neither is echoed.
+  For a stored value the warning explains what to do, so the matching validation error is left out rather
+  than repeated. Comments cannot go inside the field's hash below, where Twig does not allow them.
+#}
+{% set tokenIsLiteral = settings.tokenStoredAsLiteral %}
+{% set literalError = constant('zaengle\\phonehome\\helpers\\TokenCheck::LITERAL_ERROR')|t('phonehome') %}
+
 {{ forms.autosuggestField({
   label: "Token"|t('phonehome'),
   id: 'token',
   name: 'token',
-  instructions: "This should be set to the value that the calling service will provide in a `X-Auth-Token` header"|t('phonehome'),
+  instructions: "The name of the environment variable holding the token that the calling service will provide in a `X-Auth-Token` header, entered as `$VARIABLE_NAME`. Plugin settings are saved to project config, so the token itself is not accepted here. You can set it in `config/phonehome.php` instead."|t('phonehome'),
   disabled: 'token' in overrides,
-  warning: 'token' in overrides ? configWarning('token'),
-  {# Never echo a token that comes from the config file: it is usually the resolved secret. #}
-  value: 'token' in overrides ? '' : settings.token,
-  placeholder: 'token' in overrides ? "Set in config/phonehome.php"|t('phonehome') : null,
-  errors: settings.getErrors('token'),
+  warning: 'token' in overrides ? configWarning('token') : (tokenIsLiteral ? "A token is saved here as a value, so it is stored in project config. It keeps working for now. Store it in an environment variable and enter it here as `$VARIABLE_NAME`, or set it in `config/phonehome.php`."|t('phonehome') : null),
+  value: 'token' in overrides or tokenIsLiteral ? '' : settings.token,
+  placeholder: 'token' in overrides ? "Set in config/phonehome.php"|t('phonehome') : (tokenIsLiteral ? "A token is saved here directly; replace it with $VARIABLE_NAME"|t('phonehome') : null),
+  errors: tokenIsLiteral ? settings.getErrors('token')|without(literalError) : settings.getErrors('token'),
   suggestEnvVars: true,
   required: true,
 }) }}

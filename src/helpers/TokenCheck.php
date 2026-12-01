@@ -11,8 +11,8 @@ use zaengle\phonehome\enums\TokenDecision;
 class TokenCheck
 {
     /**
-     * @var int This is the shortest token the settings will accept as a literal value. Shorter tokens are
-     * still honoured at request time, with a warning, so that existing sites keep reporting.
+     * @var int This is the recommended minimum length of a resolved token. Shorter tokens are still
+     * honoured at request time, with a warning, so that existing sites keep reporting.
      */
     public const MIN_LENGTH = 32;
 
@@ -83,8 +83,45 @@ class TokenCheck
     }
 
     /**
-     * Validates the token as entered in settings. A `$VAR` reference is checked for shape only,
-     * because the variable may legitimately be set in some environments and not others.
+     * @var string The settings error for a token entered as a value rather than a reference.
+     */
+    public const LITERAL_ERROR = 'Store the token in an environment variable and enter it here as $VARIABLE_NAME, so it is not saved to project config.';
+
+    /**
+     * @var string The settings error for a value that starts with `$` but is not a reference Craft can resolve.
+     */
+    public const REFERENCE_SHAPE_ERROR = 'An environment variable reference must look like $VARIABLE_NAME.';
+
+    /**
+     * Whether a value is an environment variable reference in the one form this plugin accepts:
+     * `$` followed by a variable name, with nothing before or after it.
+     *
+     * Craft's `App::parseEnv()` also resolves `$NAME/suffix` and `@alias` values, but neither is
+     * accepted for the token. A suffix would be stored as part of the token, and an alias is not a
+     * place to keep a secret. Craft does not resolve the `${NAME}` form at all.
+     */
+    public static function isReference(?string $value): bool
+    {
+        return preg_match('/^\$[A-Za-z_]\w*$/', trim((string)$value)) === 1;
+    }
+
+    /**
+     * Whether a stored token is a value rather than a reference, so that it is saved in project
+     * config. A blank value is not a literal; it is no token at all.
+     */
+    public static function isLiteral(?string $value): bool
+    {
+        return trim((string)$value) !== '' && !self::isReference($value);
+    }
+
+    /**
+     * Validates the token as entered on the settings page. Only an environment variable reference
+     * is accepted, because plugin settings are saved to project config, which sites commit to
+     * their repositories. A reference is checked for shape only, because the variable may
+     * legitimately be set in some environments and not others.
+     *
+     * A token already stored as a value keeps working at request time; this only stops a new one
+     * from being saved.
      *
      * @return string|null An untranslated error message, or null when the value is acceptable
      */
@@ -92,20 +129,15 @@ class TokenCheck
     {
         $value = trim((string)$value);
 
+        // Left to the required rule
         if ($value === '') {
             return null;
         }
 
-        if (str_starts_with($value, '$')) {
-            return preg_match('/^\$[A-Za-z_]\w*$/', $value) === 1
-                ? null
-                : 'An environment variable reference must look like $VARIABLE_NAME.';
+        if (self::isReference($value)) {
+            return null;
         }
 
-        if (self::isShort($value)) {
-            return 'The token must be at least ' . self::MIN_LENGTH . ' characters long.';
-        }
-
-        return null;
+        return str_starts_with($value, '$') ? self::REFERENCE_SHAPE_ERROR : self::LITERAL_ERROR;
     }
 }
