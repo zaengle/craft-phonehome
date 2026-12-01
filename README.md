@@ -30,7 +30,7 @@ The plugin's settings page also accepts the token, but only as an environment va
 
 ## Documentation
 
-[See the full documentation online](https://craft-phonehome-docs.zaengle.com/) or in the [`docs/`](./docs/index.md) directory of this repository.
+See the full documentation in the [`docs/`](./docs/index.md) directory of this repository.
 
 ## What the API Reports
 
