@@ -19,7 +19,15 @@ return [
 //    // Absolute, or relative to @root. Leave unset to search @root and up to three parents.
 //    'npmPath' => 'frontend',
 //
-//    // Environment variables to report in the API's `meta` section. This and the `verification`
+//    // Return the full report instead of only the fields the Phone Home dashboard uses. The full
+//    // report adds the `meta` section and the rest of `system`: PHP, the image driver, Craft's
+//    // update status, requirements and aliases, and the Yii, Twig and Guzzle versions. It is meant
+//    // as a troubleshooting aid, so turn it on while you need it and off again afterwards. It is
+//    // read only from this file, and no request can turn it on.
+//    'fullReport' => false,
+//
+//    // Environment variables to report in the API's `meta` section, which only the full report
+//    // carries, so this has no effect unless `fullReport` is true. This and the `verification`
 //    // setting are read only from this file.
 //    // Sensitive-looking values are masked, and credentials are stripped from URLs.
 //    'additionalEnvKeys' => [

@@ -14,10 +14,13 @@ use zaengle\phonehome\tests\support\SettingsProbe;
  */
 class PhpInfoRemovedTest extends TestCase
 {
+    /**
+     * The `info` key, kept as null through API 1.x, is gone from API 2.0.0.
+     */
     public function testThePhpSectionNeverCarriesPhpInfo(): void
     {
         self::assertSame(
-            ['name' => 'PHP', 'version' => PHP_VERSION, 'info' => null],
+            ['name' => 'PHP', 'version' => PHP_VERSION],
             (new ReportProbe())->phpSection(),
         );
         self::assertFalse(method_exists(Report::class, 'phpInfo'));

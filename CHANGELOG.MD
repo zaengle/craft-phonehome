@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+The next release must be 2.0.0, because the API schema moves to 2.0.0 and the schema's major version must match the plugin's.
+
+### Breaking
+
+- By default, the API now returns only the fields the Phone Home dashboard uses. The top-level fields are `api_version`, `build_id`, `timestamp`, `php_version`, `craft_version`, `craft_edition`, `ip_address`, `environment`, `dev_mode`, `composer_lock_updated`, `revision`, `npm`, `system`, `plugins`, `modules`, `updates`, `status_checks`, `verification` and `verification_coverage`.
+- The `meta` section is no longer in the default response, and `system` carries only `os` and `database`. `system.php`, `system.image`, `system.craft` and the Yii, Twig and Guzzle versions are no longer in the default response.
+- A new `fullReport` setting returns the full report, with `meta` and the rest of `system`, as a troubleshooting aid. It defaults to `false` and is read only from `config/phonehome.php`. The settings page has no field for it, and no request parameter can turn it on. The same redaction runs on both shapes.
+- `additionalEnvKeys` keeps working, but its values are reported in `meta`, so the setting has no effect unless `fullReport` is `true`.
+- The deprecated `system.php.info` field is removed, including from the full report. This supersedes the 1.8.0 schema change noted below, which kept the field as `null`.
+- The API schema moves to 2.0.0. Its `required` list is the default report, `build_id`, `verification` and `verification_coverage` are now required, `build_id` may be `null`, and the fields that only the full report carries are optional and say so in their descriptions.
+
+### Other changes
+
 - Outside dev mode, a request that fails authentication now gets the same response that Craft gives an action route that does not exist. The 404 carries Craft's "Page not found." message, where before its message was empty.
 - The API endpoints now accept anonymous requests while the system is offline, so the token check decides the answer in both states. Before, an offline site answered any request to the endpoints with a 503, whereas Craft answers an action route that does not exist with a 404. A request with the right token is now answered while the system is offline.
 - The token field on the settings page accepts only an environment variable reference, such as `$PHONEHOME_TOKEN`, so that the token is kept out of project config. A token entered as a value, an `@alias` and the `${NAME}` form are refused. Setting the token in `config/phonehome.php` is still supported.
