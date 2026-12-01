@@ -29,7 +29,9 @@ class TokenCheckTest extends TestCase
         return [
             'matching token' => [self::TOKEN, self::TOKEN, false, TokenDecision::Accept],
             'matching token in dev mode' => [self::TOKEN, self::TOKEN, true, TokenDecision::Accept],
-            'matching short token is still accepted' => ['short', 'short', false, TokenDecision::Accept],
+            'a matching short token is refused' => ['short', 'short', false, TokenDecision::RejectQuietly],
+            'a matching short token is refused in dev mode' => ['short', 'short', true, TokenDecision::RejectLoudly],
+            'a matching token one character too short is refused' => [substr(self::TOKEN, 0, 31), substr(self::TOKEN, 0, 31), false, TokenDecision::RejectQuietly],
             'wrong token' => ['nope', self::TOKEN, false, TokenDecision::RejectQuietly],
             'wrong token in dev mode' => ['nope', self::TOKEN, true, TokenDecision::RejectLoudly],
             'missing header' => [null, self::TOKEN, false, TokenDecision::RejectQuietly],
@@ -51,6 +53,17 @@ class TokenCheckTest extends TestCase
         self::assertSame('A token is required', TokenCheck::failureReason(null, self::TOKEN));
         self::assertSame('A token is required', TokenCheck::failureReason('', self::TOKEN));
         self::assertSame('Invalid token', TokenCheck::failureReason('nope', self::TOKEN));
+        self::assertSame(TokenCheck::SHORT_TOKEN_REASON, TokenCheck::failureReason('short', 'short'));
+        self::assertSame(TokenCheck::SHORT_TOKEN_REASON, TokenCheck::failureReason(null, 'short'));
+        self::assertStringContainsString('shorter than 32 characters', TokenCheck::SHORT_TOKEN_REASON);
+    }
+
+    public function testIsUsable(): void
+    {
+        self::assertTrue(TokenCheck::isUsable(self::TOKEN));
+        self::assertFalse(TokenCheck::isUsable(null));
+        self::assertFalse(TokenCheck::isUsable(''));
+        self::assertFalse(TokenCheck::isUsable(substr(self::TOKEN, 0, TokenCheck::MIN_LENGTH - 1)));
     }
 
     /**

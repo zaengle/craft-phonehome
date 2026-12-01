@@ -24,7 +24,7 @@ return [
 ];
 ```
 
-Use a random token of at least 32 characters, for example the output of `openssl rand -hex 32`.
+Use a random token of at least 32 characters, for example the output of `openssl rand -hex 32`. A shorter token is refused, and the site rejects every request until the token is replaced.
 
 The plugin's settings page also accepts the token, but only as an environment variable reference such as `$PHONEHOME_TOKEN`, so that the token is kept out of project config.
 

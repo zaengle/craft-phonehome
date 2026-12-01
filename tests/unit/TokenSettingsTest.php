@@ -83,6 +83,33 @@ class TokenSettingsTest extends TestCase
         self::assertTrue($field['disabled']);
     }
 
+    public function testTheSettingsPageWarnsAboutAShortTokenFromTheConfigFile(): void
+    {
+        $settings = new SettingsProbe(['token' => 'tooShort42'], ['token' => 'tooShort42']);
+
+        self::assertTrue($settings->getTokenTooShort());
+
+        $field = $this->renderTokenField($settings, ['token']);
+
+        self::assertStringContainsString(TokenCheck::SHORT_TOKEN_REASON, $field['warning']);
+        self::assertStringContainsString('config setting', $field['warning']);
+        self::assertStringNotContainsString('tooShort42', json_encode($field, JSON_THROW_ON_ERROR));
+    }
+
+    public function testTheSettingsPageWarnsAboutAShortTokenSavedAsAValue(): void
+    {
+        $field = $this->renderTokenField(new SettingsProbe([], ['token' => 'abc123']));
+
+        self::assertStringContainsString('environment variable', $field['warning']);
+        self::assertStringContainsString(TokenCheck::SHORT_TOKEN_REASON, $field['warning']);
+    }
+
+    public function testALongTokenIsNotTooShort(): void
+    {
+        self::assertFalse((new SettingsProbe([], ['token' => self::TOKEN]))->getTokenTooShort());
+        self::assertFalse((new SettingsProbe([], ['token' => null]))->getTokenTooShort());
+    }
+
     /**
      * Renders the real settings template against a stand-in for Craft's form macros, which records the
      * config each field is given, and returns the token field's config.
