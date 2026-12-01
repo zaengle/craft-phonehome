@@ -16,7 +16,14 @@ use zaengle\phonehome\PhoneHome;
 
 class ApiController extends Controller
 {
-    protected array|bool|int $allowAnonymous = true;
+    /**
+     * @inheritdoc
+     *
+     * Anonymous access is allowed while the system is offline as well as live, so that the token
+     * check below always decides the answer. Without the offline flag, Craft would answer an offline
+     * site with a 503 before the token was read, which a route that does not exist never gets.
+     */
+    protected array|bool|int $allowAnonymous = self::ALLOW_ANONYMOUS_LIVE | self::ALLOW_ANONYMOUS_OFFLINE;
 
     public $enableCsrfValidation = false;
 
@@ -54,8 +61,9 @@ class ApiController extends Controller
     /**
      * Rejects the request unless its `X-Auth-Token` header matches the configured token.
      *
-     * Outside dev mode every failure is a 404, so a probe cannot tell a wrong token from a site
-     * without the plugin. Dev mode keeps descriptive 401s to make setup easier.
+     * Outside dev mode every failure gets the same 404 that Craft gives an action route that does
+     * not exist, whether the system is live or offline. Dev mode keeps descriptive 401s to make
+     * setup easier.
      *
      * @throws UnauthorizedHttpException
      * @throws NotFoundHttpException
@@ -79,7 +87,16 @@ class ApiController extends Controller
             case TokenDecision::RejectLoudly:
                 throw new UnauthorizedHttpException(TokenCheck::failureReason($provided, $configured));
             case TokenDecision::RejectQuietly:
-                throw new NotFoundHttpException();
+                throw self::notFound();
         }
+    }
+
+    /**
+     * Builds the exception Craft throws for an action route that does not exist, in
+     * `craft\web\Application::_processActionRequest()`, so that both are rendered the same way.
+     */
+    public static function notFound(): NotFoundHttpException
+    {
+        return new NotFoundHttpException(Craft::t('yii', 'Page not found.'));
     }
 }

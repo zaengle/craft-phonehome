@@ -1,5 +1,10 @@
 # Release Notes for Craft Phone Home Plugin
 
+## Unreleased
+
+- Outside dev mode, a request that fails authentication now gets the same response that Craft gives an action route that does not exist. The 404 carries Craft's "Page not found." message, where before its message was empty.
+- The API endpoints now accept anonymous requests while the system is offline, so the token check decides the answer in both states. Before, an offline site answered any request to the endpoints with a 503, whereas Craft answers an action route that does not exist with a 404. A request with the right token is now answered while the system is offline.
+
 ## [1.9.0] - 2026-11-30
 
 This release hardens how the plugin authenticates requests and what it reports, and removes backup exclusions. The API schema moves to 1.7.0.
