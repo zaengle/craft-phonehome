@@ -262,6 +262,17 @@ class Settings extends Model
     }
 
     /**
+     * Whether the resolved token is set but shorter than TokenCheck::MIN_LENGTH, so that every
+     * request is refused until it is replaced.
+     */
+    public function getTokenTooShort(): bool
+    {
+        $token = $this->getToken();
+
+        return $token !== null && TokenCheck::isShort($token);
+    }
+
+    /**
      * Returns the configured npm manifest directory, or null when it should be searched for.
      *
      * A blank value means the same as null, so that clearing the field in the CP, or pointing it at

@@ -12,6 +12,7 @@ return [
 //    // The name of the environment variable holding the token, in single quotes. The plugin resolves
 //    // it when it checks a request, so the secret itself never sits in settings or the control panel.
 //    // Use a random value of at least 32 characters, e.g. the output of `openssl rand -hex 32`.
+//    // A shorter token is refused, and the site rejects every request until it is replaced.
 //    'token' => '$PHONEHOME_TOKEN',
 //
 //    // Directory holding the npm package.json, if it is not at or above @root.

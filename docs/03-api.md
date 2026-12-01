@@ -33,6 +33,8 @@ Major/minor/patch versions will always be reflected in the plugin release versio
 - A request with the right token is answered while the system is offline as well as while it is live.
 - In dev mode, the same failures are answered with 401 Unauthorized and a message that says which check failed.
 - A site with no token configured rejects every request. An empty header never matches.
+- A site whose token is shorter than 32 characters also rejects every request, even one with the matching token. In dev mode the 401 message says that the configured token is too short.
+- Failed requests are logged, at most once every five minutes for each address, as described in [Failed authentication attempts](./02-config#failed-authentication-attempts).
 
 If you are checking a site from outside, a 404 is the expected answer to any request without the right token, and it is not a sign that the API is broken. Check the token first, or turn on dev mode in a local environment to see which check failed.
 

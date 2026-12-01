@@ -8,7 +8,7 @@ The plugin can be configured either via its settings page in the Craft control p
 
 The config file supports the following keys:
 
-- `token` - a shared, secret, token that will be used to authenticate requests to the Phone Home API. Use a random string of at least 32 characters, such as the output of `openssl rand -hex 32`. Set it as a reference to an environment variable, `'$PHONEHOME_TOKEN'`, in single quotes, rather than reading the variable with `getenv()`. The plugin resolves the reference when it checks a request, and the control panel never displays a token that is set in the config file. If the variable is unset, the site has no token and rejects every request.
+- `token` - a shared, secret, token that will be used to authenticate requests to the Phone Home API. Use a random string of at least 32 characters, such as the output of `openssl rand -hex 32`. A token shorter than 32 characters is refused: the site rejects every request, even one with the matching token, until the token is replaced. The settings page shows a warning when the token is too short, and the plugin log records an error at most once every five minutes. Set it as a reference to an environment variable, `'$PHONEHOME_TOKEN'`, in single quotes, rather than reading the variable with `getenv()`. The plugin resolves the reference when it checks a request, and the control panel never displays a token that is set in the config file. If the variable is unset, the site has no token and rejects every request.
 
 The token can also be set on the plugin's settings page, but only as an environment variable reference such as `$PHONEHOME_TOKEN`. Plugin settings saved in the control panel are written to project config, which sites commit to their repositories, so the settings page keeps the token out of project config by refusing a token typed in as a value. The reference must be `$` followed by the variable name, with nothing before or after it. The `${PHONEHOME_TOKEN}` form, a reference with a path after it, and an `@alias` are not accepted. A reference to a variable that is unset in the current environment can still be saved, because it may be set elsewhere.
 
@@ -31,6 +31,20 @@ return [
 ];
 ```
 - `allowPhpInfo` - this setting is no longer supported, because the plugin no longer reports `phpinfo()` output. A config file that still sets it keeps loading, and the plugin log records a warning at most once a day until it is removed.
+
+## Failed authentication attempts
+
+Requests that fail authentication are logged as warnings in the plugin's log file, with the client IP address, the endpoint and whether the token was missing or wrong. A site with no token configured is logged as such. The token itself is never logged. Each address produces at most one line every five minutes, so repeated failures do not fill the log. A log line looks like this:
+
+```
+Failed authentication attempt from 203.0.113.5 to phonehome/api/index (wrong token). Further failed attempts from this address are not logged for 300 seconds.
+```
+
+A token shorter than 32 characters is logged as an error instead, at most once every five minutes for the whole site.
+
+The logged address is the one the request reports through Craft's `Request::getUserIP()`. Which forwarded headers Craft reads depends on its `trustedHosts` and `ipHeaders` request settings, so the logged address may not be the real client address. On a site behind a proxy, load balancer or CDN, configure those settings as described in Craft's documentation for the address to be meaningful.
+
+The timing of log lines is kept in Craft's cache, keyed by a hash of the address, and every entry expires on its own. If the cache cannot be used, the failed attempt is not logged and the plugin logs an error about the cache instead.
 
 ## Queue status check thresholds
 
