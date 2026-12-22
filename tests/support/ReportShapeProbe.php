@@ -55,6 +55,7 @@ class ReportShapeProbe extends Report
                     'meta' => ['DEPLOY_NOTE' => 'uses ' . self::SECRET],
                     'environment' => 'production ' . self::SECRET,
                     'dev_mode' => false,
+                    'features' => (new FeaturesProbe())->collect(),
                     'build_id' => null,
                     default => $key . '-value',
                 };

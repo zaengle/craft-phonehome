@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "title": "Phone Home API Response Schema",
   "description": "Schema for the Phone Home API response (output of Report::getInfo()). By default the response carries only the fields the Phone Home dashboard and the site verification runner use, and `system` carries only `os` and `database`. The properties described as full-report only are present only when the site sets `fullReport` to true in config/phonehome.php.",
   "definitions": {
@@ -26,6 +26,53 @@
           "description": "The version resolved from package-lock.json, with any user:password@ credentials and URL query string stripped, or null when the lockfile is absent, is not parsed, or does not list the package"
         }
       }
+    },
+    "nullableBoolean": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "nullableInteger": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "formSummary": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Counts of forms with each feature, or null when the plugin is not enabled or could not be read",
+      "required": [
+        "total",
+        "multistep",
+        "signature",
+        "uploads",
+        "third_party",
+        "creates_users"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer"
+        },
+        "multistep": {
+          "type": "integer"
+        },
+        "signature": {
+          "type": "integer"
+        },
+        "uploads": {
+          "type": "integer"
+        },
+        "third_party": {
+          "$ref": "#/definitions/nullableInteger"
+        },
+        "creates_users": {
+          "$ref": "#/definitions/nullableInteger"
+        }
+      }
     }
   },
   "type": "object",
@@ -46,6 +93,7 @@
     "plugins",
     "modules",
     "updates",
+    "features",
     "status_checks",
     "verification",
     "verification_coverage"
@@ -644,6 +692,60 @@
           "items": {
             "type": "string"
           }
+        }
+      }
+    },
+    "features": {
+      "type": "object",
+      "description": "Which features the site has switched on. Null means unknown",
+      "required": [
+        "graphql",
+        "public_registration",
+        "forms",
+        "cached_at"
+      ],
+      "properties": {
+        "graphql": {
+          "type": "object",
+          "required": [
+            "enabled",
+            "public"
+          ],
+          "properties": {
+            "enabled": {
+              "$ref": "#/definitions/nullableBoolean"
+            },
+            "public": {
+              "$ref": "#/definitions/nullableBoolean"
+            }
+          }
+        },
+        "public_registration": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "The Craft user setting. The edition may still prevent registration"
+        },
+        "forms": {
+          "type": "object",
+          "required": [
+            "formie",
+            "freeform"
+          ],
+          "properties": {
+            "formie": {
+              "$ref": "#/definitions/formSummary"
+            },
+            "freeform": {
+              "$ref": "#/definitions/formSummary"
+            }
+          }
+        },
+        "cached_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When forms were last checked. They are cached for 12 hours"
         }
       }
     }
