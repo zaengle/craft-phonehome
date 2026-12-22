@@ -47,7 +47,7 @@ Earlier versions accepted an `expandPhpInfo` option in the request body that add
 Since API version 2.0.0, the response contains only the fields the Phone Home dashboard uses by default. These are the top-level fields:
 
 - `api_version`, `build_id`, `timestamp`, `php_version`, `craft_version`, `craft_edition`, `ip_address`, `environment`, `dev_mode` and `composer_lock_updated`.
-- `revision`, `npm`, `plugins`, `modules`, `updates` and `status_checks`.
+- `revision`, `npm`, `plugins`, `modules`, `updates`, `features` and `status_checks`.
 - `verification` and `verification_coverage`, which the site verification runner reads.
 - `system`, which carries only `os` and `database`.
 
@@ -84,7 +84,7 @@ This is a default response. A full report adds the fields listed under [Default 
 
  ```json
 {
-    "api_version": "2.0.0",
+    "api_version": "2.1.0",
     "build_id": null,
     "timestamp": "2025-07-18T09:01:52-04:00",
     "php_version": "8.3.6",
@@ -116,6 +116,25 @@ This is a default response. A full report adds the fields listed under [Default 
                 "version": "2.5.0"
             }
         }
+    },
+    "features": {
+        "graphql": {
+            "enabled": true,
+            "public": false
+        },
+        "public_registration": false,
+        "forms": {
+            "formie": {
+                "total": 3,
+                "multistep": 1,
+                "signature": 0,
+                "uploads": 1,
+                "third_party": 2,
+                "creates_users": 0
+            },
+            "freeform": null
+        },
+        "cached_at": "2026-12-22T14:05:00+00:00"
     },
     "system": {
         "os": {
@@ -193,6 +212,17 @@ This is a default response. A full report adds the fields listed under [Default 
     ]
 }
 ```
+
+### The features section
+
+Which features the site has switched on, added in API version 2.1.0. It carries yes or no answers and counts, never form names, field handles or integration names. `null` means unknown, not no.
+
+- `graphql.enabled` is Craft's `enableGql` setting. `graphql.public` is true when the public token is enabled, has not expired and its schema has a scope.
+- `public_registration` is the Craft user setting. The Craft edition may still prevent registration.
+- `forms.formie` and `forms.freeform` count the forms with multiple pages, a signature field, a file upload field, an integration, or a payment, address lookup or AI field, that sends data to another service, and an integration that creates users. Spam and captcha checks are not counted, although some of them send submissions to another service. Each is `null` when the plugin is not installed and enabled, or could not be read. `third_party` or `creates_users` is `null` when any form leaves it unanswered, because it has an integration this plugin does not recognise or the installed Freeform version cannot list a form's integrations (verified on Freeform 5). The other counts are always numbers. Archived Freeform forms are counted, because a template that names one still renders it. Campaign integrations are not counted as sending data away.
+- `cached_at` is when `forms` was last checked, in UTC. Form counts are cached for 12 hours, so compare it with the time of any change you are looking for. `graphql` and `public_registration` are read on every request.
+
+To check again before the 12 hours are up, clear the site's data cache, from Utilities → Caches in the control panel or with `php craft clear-caches/data`. A scan with a failed check is cached for 10 minutes only. If a scan is cut off by a PHP time or memory limit, `formie` and `freeform` are `null` for 18 hours before it is tried again.
 
 ### The npm section
 

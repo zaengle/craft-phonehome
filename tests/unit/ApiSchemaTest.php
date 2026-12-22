@@ -4,6 +4,7 @@ namespace zaengle\phonehome\tests\unit;
 
 use PHPUnit\Framework\TestCase;
 use zaengle\phonehome\services\Report;
+use zaengle\phonehome\tests\support\FeaturesProbe;
 use zaengle\phonehome\tests\support\ReportShapeProbe;
 
 /**
@@ -27,7 +28,7 @@ class ApiSchemaTest extends TestCase
 
     public function testTheSchemaIsVersionTwo(): void
     {
-        self::assertSame('2.0.0', $this->schema['version']);
+        self::assertSame('2.1.0', $this->schema['version']);
     }
 
     public function testTheRequiredFieldsAreTheDefaultReport(): void
@@ -97,5 +98,37 @@ class ApiSchemaTest extends TestCase
     {
         self::assertSame([], array_values(array_diff($required, array_keys($value))), "$label is missing required keys.");
         self::assertSame([], array_values(array_diff(array_keys($value), $declared)), "$label has keys the schema does not declare.");
+    }
+
+    public function testTheFeaturesSectionMatchesTheSchema(): void
+    {
+        $report = (new ReportShapeProbe())->getInfo();
+
+        $this->assertValueMatches($report['features'], $this->schema['properties']['features'], 'features');
+    }
+
+    public function testAFailedFeaturesCheckIsUnknown(): void
+    {
+        self::assertNull((new FeaturesProbe())->collect()['graphql']['public']);
+    }
+
+    private function assertValueMatches(mixed $value, array $schema, string $path): void
+    {
+        if (isset($schema['$ref'])) {
+            $schema = $this->schema['definitions'][basename($schema['$ref'])];
+        }
+
+        $type = ['boolean' => 'boolean', 'integer' => 'integer', 'string' => 'string', 'NULL' => 'null', 'array' => 'object'][gettype($value)];
+        self::assertContains($type, (array)$schema['type'], "$path has the wrong type.");
+
+        if (!is_array($value)) {
+            return;
+        }
+
+        self::assertEqualsCanonicalizing($schema['required'], array_keys($value), "$path has the wrong keys.");
+
+        foreach ($value as $key => $item) {
+            $this->assertValueMatches($item, $schema['properties'][$key], "$path.$key");
+        }
     }
 }
