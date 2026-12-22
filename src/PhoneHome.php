@@ -11,6 +11,7 @@ use yii\base\Event;
 use yii\base\Exception;
 use zaengle\phonehome\events\RegisterStatusChecksEvent;
 use zaengle\phonehome\models\Settings;
+use zaengle\phonehome\services\Features;
 use zaengle\phonehome\services\Report;
 use zaengle\phonehome\services\Verification;
 use zaengle\phonehome\statuschecks\QueueStatusCheck;
@@ -20,6 +21,7 @@ use zaengle\phonehome\traits\HasOwnLogFile;
  * @property  Settings $settings
  * @property-read Report $report
  * @property-read Verification $verification
+ * @property-read Features $features
  * @method    Settings getSettings()
  */
 class PhoneHome extends BasePlugin
@@ -76,6 +78,7 @@ class PhoneHome extends BasePlugin
         return [
             'components' => [
                 'report' => Report::class,
+                'features' => Features::class,
                 'verification' => Verification::class,
             ],
         ];

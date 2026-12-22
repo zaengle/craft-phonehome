@@ -1,5 +1,12 @@
 # Release Notes for Craft Phone Home Plugin
 
+## [Unreleased]
+
+### Added
+
+- A `features` section: GraphQL, public registration, and Formie and Freeform features. Form counts are cached for 12 hours, and `cached_at` says when they were checked.
+- The API schema moves to 2.1.0, so the release must be 2.1.0 or higher.
+
 ## [2.0.0] - 2026-12-01
 
 This release returns only the fields the Phone Home dashboard uses by default, tightens how the plugin takes and checks its token, stops reporting `phpinfo()` and widens redaction, and fixes the settings page that 1.9.0 broke. The API schema moves to 2.0.0, so this is a major release.

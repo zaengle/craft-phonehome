@@ -34,7 +34,7 @@ See the full documentation in the [`docs/`](./docs/index.md) directory of this r
 
 ## What the API Reports
 
-By default, the API returns only the fields the Phone Home dashboard uses: the PHP, Craft and database versions, the operating system, plugins, modules, available updates, npm dependencies, status checks, the deployed revision and the verification manifest. A site can opt in to the full report, which adds the `meta` section and the rest of `system`, by setting `fullReport` in `config/phonehome.php`. The full report is meant as a troubleshooting aid, and it can only be turned on from the config file:
+By default, the API returns only the fields the Phone Home dashboard uses: the PHP, Craft and database versions, the operating system, plugins, modules, available updates, npm dependencies, GraphQL, public registration and form features, status checks, the deployed revision and the verification manifest. A site can opt in to the full report, which adds the `meta` section and the rest of `system`, by setting `fullReport` in `config/phonehome.php`. The full report is meant as a troubleshooting aid, and it can only be turned on from the config file:
 
 ```php
 return [

@@ -32,6 +32,7 @@ class ReportShapeTest extends TestCase
         'plugins',
         'modules',
         'updates',
+        'features',
         'status_checks',
         'verification',
         'verification_coverage',
