@@ -7,6 +7,7 @@ use craft\db\Query;
 use craft\db\Table;
 use craft\helpers\Db;
 use DateTime;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 use yii\base\Component;
 use yii\db\Expression;
@@ -503,6 +504,10 @@ class Verification extends Component
      */
     protected function representativeCategoryUris(): array
     {
+        if (!$this->hasCategoryTables()) {
+            return [];
+        }
+
         $rows = $this->routableQuery(Table::CATEGORYGROUPS_SITES, Table::CATEGORIES, 'groupId')
             ->select(['template' => 'settings.template', 'uri' => new Expression('MIN([[elements_sites.uri]])')])
             ->groupBy(['settings.template'])
@@ -554,8 +559,12 @@ class Verification extends Component
     /**
      * @return list<string>
      */
-    private function routableTemplates(string $settingsTable, string $elementTable, string $foreignKey): array
+    protected function routableTemplates(string $settingsTable, string $elementTable, string $foreignKey): array
     {
+        if ($settingsTable === Table::CATEGORYGROUPS_SITES && !$this->hasCategoryTables()) {
+            return [];
+        }
+
         return $this->routableQuery($settingsTable, $elementTable, $foreignKey)
             ->select(['settings.template'])
             ->distinct()
@@ -597,7 +606,7 @@ class Verification extends Component
      */
     protected function templatesForUris(string $settingsTable, string $elementTable, string $foreignKey, array $uris): array
     {
-        if ($uris === []) {
+        if ($uris === [] || ($settingsTable === Table::CATEGORYGROUPS_SITES && !$this->hasCategoryTables())) {
             return [];
         }
 
@@ -610,7 +619,25 @@ class Verification extends Component
     private function countRoutableUris(): int
     {
         return (int)$this->liveEntriesQuery()->count('[[elements_sites.id]]')
-            + (int)$this->routableQuery(Table::CATEGORYGROUPS_SITES, Table::CATEGORIES, 'groupId')->count('[[elements_sites.id]]');
+            + $this->countCategoryUris();
+    }
+
+    protected function countCategoryUris(): int
+    {
+        if (!$this->hasCategoryTables()) {
+            return 0;
+        }
+
+        return (int)$this->routableQuery(Table::CATEGORYGROUPS_SITES, Table::CATEGORIES, 'groupId')->count('[[elements_sites.id]]');
+    }
+
+    /**
+     * Craft 6 has no categories of its own. Their tables are only there on a site upgraded from an
+     * earlier version, and a clean install does not get them.
+     */
+    protected function hasCategoryTables(): bool
+    {
+        return Schema::hasTable('categories') && Schema::hasTable('categorygroups_sites');
     }
 
     /**
