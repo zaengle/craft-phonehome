@@ -2,11 +2,9 @@
 
 namespace zaengle\phonehome\tests\unit;
 
-use craft\web\Controller;
 use PHPUnit\Framework\TestCase;
-use ReflectionProperty;
-use yii\web\NotFoundHttpException;
-use zaengle\phonehome\controllers\ApiController;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use zaengle\phonehome\Http\Controllers\ApiController;
 use function CraftCms\Cms\t;
 
 /**
@@ -42,7 +40,7 @@ class NotFoundResponseTest extends TestCase
         $exception = ApiController::notFound();
 
         self::assertSame(NotFoundHttpException::class, $exception::class);
-        self::assertSame(404, $exception->statusCode);
+        self::assertSame(404, $exception->getStatusCode());
         self::assertSame(0, $exception->getCode());
         self::assertSame(t($message), $exception->getMessage());
     }
@@ -53,14 +51,15 @@ class NotFoundResponseTest extends TestCase
     }
 
     /**
-     * Craft checks `$allowAnonymous` before the action runs. Unless anonymous requests are allowed while
-     * the system is offline, an offline site answers with a 503 before the token is read, whereas an
-     * unknown action route still gets a 404. Allowing both states leaves the answer to the token check.
+     * An offline site answers with a 503 before the token is read, unless the route says otherwise,
+     * whereas an unknown action route still gets a 404.
      */
-    public function testAllowsAnonymousRequestsWhetherTheSystemIsLiveOrOffline(): void
+    public function testTheRoutesStayUpWhileTheSystemIsOffline(): void
     {
-        $allowAnonymous = (new ReflectionProperty(ApiController::class, 'allowAnonymous'))->getDefaultValue();
+        $routes = file_get_contents(__DIR__ . '/../../routes/site-actions.php');
+        self::assertIsString($routes);
 
-        self::assertSame(Controller::ALLOW_ANONYMOUS_LIVE | Controller::ALLOW_ANONYMOUS_OFFLINE, $allowAnonymous);
+        self::assertStringContainsString('Route::allowDuringMaintenance()', $routes);
+        self::assertFileDoesNotExist(__DIR__ . '/../../routes/actions.php', 'Craft would register it under the control panel too.');
     }
 }

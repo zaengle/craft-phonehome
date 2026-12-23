@@ -98,14 +98,14 @@ class ReportShapeTest extends TestCase
         );
         self::assertSame(['expandPhpInfo'], $parameters);
 
-        $source = file_get_contents(__DIR__ . '/../../src/controllers/ApiController.php');
+        $source = file_get_contents(__DIR__ . '/../../src/Http/Controllers/ApiController.php');
         self::assertIsString($source);
         self::assertStringContainsString('report->getInfo())', $source);
         self::assertStringNotContainsString('fullReport', $source);
 
         $settings = new SettingsProbe([]);
-        $settings->setAttributes(['fullReport' => true], false);
-        self::assertNotContains('fullReport', $settings->attributes());
+        $settings->setAttributes(['fullReport' => true]);
+        self::assertNotContains('fullReport', array_keys($settings->validationData()));
         self::assertFalse($settings->getFullReport());
     }
 

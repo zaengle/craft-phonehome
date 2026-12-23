@@ -33,7 +33,7 @@ class PhpInfoRemovedTest extends TestCase
      */
     public function testTheExpandPhpInfoParameterIsIgnored(): void
     {
-        $source = file_get_contents(__DIR__ . '/../../src/controllers/ApiController.php');
+        $source = file_get_contents(__DIR__ . '/../../src/Http/Controllers/ApiController.php');
         self::assertIsString($source);
 
         self::assertStringNotContainsString("getBodyParam('expandPhpInfo'", $source);

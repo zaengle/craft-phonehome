@@ -3,8 +3,8 @@
 namespace zaengle\phonehome\traits;
 
 use Craft;
-use craft\base\Plugin;
 use craft\log\MonologTarget;
+use CraftCms\Cms\Plugin\Plugin;
 use Monolog\Formatter\LineFormatter;
 use Psr\Log\LogLevel;
 
@@ -52,7 +52,7 @@ trait HasOwnLogFile
     {
         $messageStr = is_array($message) ? json_encode($message) : $message;
         $formattedMessage = "[{$level}] {$messageStr}";
-        $category = self::getInstance()->getHandle();
+        $category = self::getInstance()->handle;
 
         $craftMethod($formattedMessage, $category);
     }
@@ -62,9 +62,9 @@ trait HasOwnLogFile
      */
     protected function registerLogTarget(): void
     {
-        Craft::getLogger()->dispatcher->targets[self::getInstance()->getHandle()] = new MonologTarget([
-            'name' => self::getInstance()->getHandle(),
-            'categories' => [self::getInstance()->getHandle()],
+        Craft::getLogger()->dispatcher->targets[self::getInstance()->handle] = new MonologTarget([
+            'name' => self::getInstance()->handle,
+            'categories' => [self::getInstance()->handle],
             'level' => LogLevel::INFO,
             'logContext' => false,
             'allowLineBreaks' => false,

@@ -2,7 +2,8 @@
 
 namespace zaengle\phonehome\models;
 
-use craft\base\Model;
+use Closure;
+use CraftCms\Cms\Plugin\PluginSettings;
 use CraftCms\Cms\Support\Env;
 use zaengle\phonehome\helpers\TokenCheck;
 use function CraftCms\Cms\t;
@@ -19,7 +20,7 @@ use function CraftCms\Cms\t;
  * @property-read int $queuePendingCriticalThreshold
  * @property-read int $queuePendingWarningThreshold
  */
-class Settings extends Model
+class Settings extends PluginSettings
 {
     /**
      * @var string[] The queue threshold attributes, all of which accept either a
@@ -88,12 +89,32 @@ class Settings extends Model
      */
     private ?array $fileConfig = null;
 
-    public function rules(): array
+    /**
+     * @var list<string>|null The warnings for the real token, kept while it is masked.
+     */
+    private ?array $maskedTokenWarnings = null;
+
+    public function getRules(): array
     {
+        $token = function(string $attribute, mixed $value, Closure $fail): void {
+            $error = $this->tokenError($value);
+
+            if ($error !== null) {
+                $fail(t($error, category: 'phonehome'));
+            }
+        };
+
+        $threshold = function(string $attribute, mixed $value, Closure $fail): void {
+            $error = $this->thresholdError($value);
+
+            if ($error !== null) {
+                $fail(t($error, category: 'phonehome'));
+            }
+        };
+
         return [
-            [['token'], 'required'],
-            [['token'], 'validateToken'],
-            [self::THRESHOLD_ATTRIBUTES, 'validateThreshold'],
+            'token' => ['bail', 'required', $token],
+            ...array_fill_keys(self::THRESHOLD_ATTRIBUTES, [$threshold]),
         ];
     }
 
@@ -105,28 +126,20 @@ class Settings extends Model
      * Env var references are only checked for shape, not resolved -- the var may
      * legitimately be defined in some environments and not others.
      */
-    public function validateThreshold(string $attribute): void
+    public function thresholdError(mixed $value): ?string
     {
-        $value = $this->$attribute;
-
         if (is_int($value)) {
-            if ($value < 0) {
-                $this->addError($attribute, t('Threshold must be 0 or greater.', category: 'phonehome'));
-            }
-
-            return;
+            return $value < 0 ? 'Threshold must be 0 or greater.' : null;
         }
 
-        $value = trim($value);
+        $value = trim((string)$value);
 
         // Blank is allowed, and means the same as 0: that level is disabled
-        if ($value === '' || str_starts_with($value, '$')) {
-            return;
+        if ($value === '' || str_starts_with($value, '$') || ctype_digit($value)) {
+            return null;
         }
 
-        if (!ctype_digit($value)) {
-            $this->addError($attribute, t('Threshold must be a non-negative whole number, or an environment variable name beginning with $.', category: 'phonehome'));
-        }
+        return 'Threshold must be a non-negative whole number, or an environment variable name beginning with $.';
     }
 
     /**
@@ -232,17 +245,9 @@ class Settings extends Model
      * A token set in `config/craft/phonehome.php` is not checked here. The settings page cannot edit it,
      * so an error would only stop the other settings from being saved.
      */
-    public function validateToken(string $attribute): void
+    public function tokenError(mixed $value): ?string
     {
-        if ($this->tokenSetInConfigFile()) {
-            return;
-        }
-
-        $error = TokenCheck::settingsError($this->$attribute);
-
-        if ($error !== null) {
-            $this->addError($attribute, t($error, category: 'phonehome'));
-        }
+        return $this->tokenSetInConfigFile() ? null : TokenCheck::settingsError($value);
     }
 
     /**
@@ -261,6 +266,59 @@ class Settings extends Model
     public function getTokenStoredAsLiteral(): bool
     {
         return !$this->tokenSetInConfigFile() && TokenCheck::isLiteral($this->token);
+    }
+
+    /**
+     * What the settings page shows in the token field. Only an environment variable reference is ever
+     * shown: a token from the config file is usually the resolved secret, and a token stored as a value
+     * is the secret itself.
+     */
+    public function getTokenFieldValue(): string
+    {
+        return $this->tokenSetInConfigFile() || $this->getTokenStoredAsLiteral() ? '' : (string)$this->token;
+    }
+
+    /**
+     * Runs a callback with the token replaced by what the settings page may show. Craft fills the page
+     * from the model's values, which win over a value set on the field, so the model itself has to be
+     * masked while the page is built.
+     */
+    public function withMaskedToken(Closure $callback): mixed
+    {
+        $token = $this->token;
+        $this->maskedTokenWarnings = $this->getTokenWarnings();
+        $this->token = $this->getTokenFieldValue();
+
+        try {
+            return $callback();
+        } finally {
+            $this->token = $token;
+            $this->maskedTokenWarnings = null;
+        }
+    }
+
+    /**
+     * The untranslated warnings for the token field.
+     *
+     * @return list<string>
+     */
+    public function getTokenWarnings(): array
+    {
+        if ($this->maskedTokenWarnings !== null) {
+            return $this->maskedTokenWarnings;
+        }
+
+        $warnings = [];
+
+        if ($this->getTokenStoredAsLiteral()) {
+            $warnings[] = 'A token is saved here as a value, so it is stored in project config. It keeps working for now. Store it in an environment variable and enter it here as `$VARIABLE_NAME`, or set it in `config/craft/phonehome.php`.';
+        }
+
+        if ($this->getTokenTooShort()) {
+            $warnings[] = TokenCheck::SHORT_TOKEN_REASON;
+        }
+
+        return $warnings;
     }
 
     /**

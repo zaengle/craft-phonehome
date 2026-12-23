@@ -3,13 +3,18 @@
 namespace zaengle\phonehome;
 
 use Craft;
-use craft\base\Plugin as BasePlugin;
+use CraftCms\Cms\Cp\SelectOptions;
+use CraftCms\Cms\Plugin\Plugin as BasePlugin;
+use CraftCms\Cms\Route\Routes;
+use CraftCms\Cms\Ui\Controls\Combobox;
+use CraftCms\Cms\Ui\Enums\ControlMode;
+use CraftCms\Cms\Ui\Nodes\Field;
+use CraftCms\Cms\Ui\Nodes\Heading;
+use CraftCms\Cms\Ui\Ui;
+use CraftCms\Cms\Ui\UiContext;
+use Illuminate\Contracts\Foundation\CachesRoutes;
 use Illuminate\Support\Facades\File;
-use Twig\Error\LoaderError;
-use Twig\Error\RuntimeError;
-use Twig\Error\SyntaxError;
 use yii\base\Event;
-use yii\base\Exception;
 use zaengle\phonehome\events\RegisterStatusChecksEvent;
 use zaengle\phonehome\models\Settings;
 use zaengle\phonehome\services\Features;
@@ -17,13 +22,13 @@ use zaengle\phonehome\services\Report;
 use zaengle\phonehome\services\Verification;
 use zaengle\phonehome\statuschecks\QueueStatusCheck;
 use zaengle\phonehome\traits\HasOwnLogFile;
+use function CraftCms\Cms\t;
 
 /**
- * @property  Settings $settings
  * @property-read Report $report
  * @property-read Verification $verification
  * @property-read Features $features
- * @method    Settings getSettings()
+ * @method Settings getSettings()
  */
 class PhoneHome extends BasePlugin
 {
@@ -56,63 +61,119 @@ class PhoneHome extends BasePlugin
         return __DIR__ . '/schemas/PhonehomeApi.schema.json';
     }
 
-    public function init(): void
+    public function register(): void
     {
-        parent::init();
+        $this->app->singleton(Report::class);
+        $this->app->singleton(Features::class);
+        $this->app->singleton(Verification::class);
+    }
+
+    public function boot(): void
+    {
         self::$plugin = $this;
 
-        if (Craft::$app->request->isConsoleRequest) {
-            $this->controllerNamespace = 'zaengle\\phonehome\\console\\controllers';
-        } else {
-            $this->controllerNamespace = 'zaengle\\phonehome\\controllers';
-        }
-
+        $this->registerSiteActionRoutes();
         $this->attachEventHandlers();
-
         $this->warnAboutRemovedSettings();
 
         self::info('PhoneHome plugin initialized');
     }
 
-    public static function config(): array
+    /**
+     * Keeps `PhoneHome::$plugin->report` and the other services readable as properties.
+     */
+    public function __get(string $name): object
     {
-        return [
-            'components' => [
-                'report' => Report::class,
-                'features' => Features::class,
-                'verification' => Verification::class,
-            ],
+        $services = [
+            'report' => Report::class,
+            'features' => Features::class,
+            'verification' => Verification::class,
         ];
+
+        if (!isset($services[$name])) {
+            throw new \LogicException("Unknown Phone Home property: $name");
+        }
+
+        return app($services[$name]);
     }
 
-    protected function createSettingsModel(): Settings
+    public function getSettingsResponse(): mixed
+    {
+        // Validated first, so a bad stored value is shown as soon as the page opens
+        $this->getSettings()->validate();
+
+        return $this->getSettings()->withMaskedToken(fn() => parent::getSettingsResponse());
+    }
+
+    public function getReadOnlySettingsResponse(): mixed
+    {
+        return $this->getSettings()->withMaskedToken(fn() => parent::getReadOnlySettingsResponse());
+    }
+
+    public function settingsUi(UiContext $context = new UiContext()): ?Ui
+    {
+        $settings = $this->getSettings();
+        $overrides = array_keys(config('craft.' . $this->handle, []));
+
+        $field = function(string $attribute, string $label, string $instructions, ?string $value, ?string $warning = null) use ($overrides): Field {
+            $control = Combobox::make($attribute)
+                ->value($value)
+                ->options(SelectOptions::getEnvSuggestions());
+
+            if (in_array($attribute, $overrides, true)) {
+                $control->mode(ControlMode::Disabled);
+                $warning = trim(t('This is being overridden by the {setting} config setting in your {file} config file.', [
+                    'setting' => "`$attribute`",
+                    'file' => 'phonehome.php',
+                ], 'phonehome') . ' ' . $warning);
+            }
+
+            return Field::make(t($label, category: 'phonehome'), $control)
+                ->instructions(t($instructions, category: 'phonehome'))
+                ->warning($warning);
+        };
+
+        $tokenWarnings = array_map(
+            fn(string $warning): string => t($warning, category: 'phonehome'),
+            $settings->getTokenWarnings(),
+        );
+
+        $nodes = [
+            $field(
+                'token',
+                'Token',
+                'The name of the environment variable holding the token that the calling service will provide in a `X-Auth-Token` header, entered as `$VARIABLE_NAME`. Plugin settings are saved to project config, so the token itself is not accepted here. You can set it in `config/craft/phonehome.php` instead.',
+                (string)$settings->token,
+                $tokenWarnings ? implode(' ', $tokenWarnings) : null,
+            )->required(),
+            Heading::make('queue', t('Queue Status Check Settings', category: 'phonehome')),
+        ];
+
+        foreach (['Failed' => 'failed', 'Delayed' => 'delayed', 'Pending' => 'pending (waiting)'] as $name => $jobs) {
+            foreach (['Warning', 'Critical'] as $level) {
+                $attribute = "queue{$name}{$level}Threshold";
+                $nodes[] = $field(
+                    $attribute,
+                    "$name Jobs $level Threshold",
+                    sprintf('Number of %s queue jobs that will trigger a %s status. Set to `0` to disable.', $jobs, strtoupper($level)),
+                    (string)$settings->$attribute,
+                );
+            }
+        }
+
+        $nodes[] = $field(
+            'npmPath',
+            'npm Manifest Path',
+            'Directory holding the npm `package.json`, if it is not at or above the project root. Absolute, or relative to the project root. Leave blank to search the project root and up to three parent directories.',
+            (string)$settings->npmPath,
+        );
+
+        return Ui::make($nodes);
+    }
+
+    protected static function createSettings(): Settings
     {
         return new Settings();
-    }
-
-    /**
-     * Returns the rendered settings HTML, which will be inserted into the content
-     * block on the settings page.
-     *
-     * @return string The rendered settings HTML
-     * @throws LoaderError
-     * @throws RuntimeError
-     * @throws SyntaxError
-     * @throws Exception
-     */
-    protected function settingsHtml(): string
-    {
-        // Get and pre-validate the settings
-        $settings = $this->getSettings();
-        $settings->validate();
-
-        return Craft::$app->view->renderTemplate(
-            'phonehome/settings',
-            [
-                'settings' => $this->getSettings(),
-                'overrides' => array_keys(config('craft.' . strtolower($this->handle), [])),
-            ]
-        );
     }
 
     protected function afterInstall(): void
@@ -156,6 +217,20 @@ class PhoneHome extends BasePlugin
         }
     }
 
+    private function registerSiteActionRoutes(): void
+    {
+        if ($this->app instanceof CachesRoutes && $this->app->routesAreCached()) {
+            return;
+        }
+
+        $routes = $this->app->get(Routes::class);
+
+        $this->app['router']
+            ->middleware(['craft', 'craft.web'])
+            ->prefix($routes->joinRoutePrefix([$routes->actionTriggerRoutePrefix(), $this->handle]))
+            ->group(dirname(__DIR__) . '/routes/site-actions.php');
+    }
+
     private function attachEventHandlers(): void
     {
         Event::on(
@@ -164,7 +239,9 @@ class PhoneHome extends BasePlugin
             function(RegisterStatusChecksEvent $event) {
                 // Register the built-in queue status check
                 $event->checks[] = QueueStatusCheck::class;
-            }
+            },
+            // Prepended: plugins boot after the site, and the built-in check is listed first
+            append: false,
         );
     }
 }
