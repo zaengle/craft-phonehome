@@ -547,9 +547,10 @@
             "enum": [
               "ok",
               "warning",
-              "critical"
+              "critical",
+              "unknown"
             ],
-            "description": "The status level returned by the check"
+            "description": "The status level returned by the check. `unknown` means the check could not tell"
           },
           "description": {
             "type": [

@@ -70,7 +70,7 @@ Notes:
 - If a warning threshold is higher than its matching critical threshold, it is clamped down to the critical value — but only when that critical level is enabled.
 - Setting all six to `0` disables queue scoring entirely; the check still reports the counts in `meta`.
 
-The check reads the counts from `craft\queue\Queue`, which on Craft 6 counts the jobs on Laravel's queue. On a site that has swapped the `queue` component for another `yii\queue` driver those counts aren't available, so the check reports `ok` with an explanatory `meta.error` instead of failing the whole report.
+The check counts jobs across all queues on the site's default queue connection, and failed jobs from Laravel's failed job store. Laravel's database, Redis and SQS drivers report counts. The `sync` driver runs jobs at once, so its counts are zero. With a driver that has no counts, or a queue that cannot be read, the counts are `null` and the status is `unknown`, unless the failed job count alone already calls for a warning. Jobs on other queue connections are not counted.
 
 Example:
 

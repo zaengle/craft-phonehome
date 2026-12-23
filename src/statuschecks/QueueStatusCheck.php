@@ -2,9 +2,9 @@
 
 namespace zaengle\phonehome\statuschecks;
 
-use Craft;
-use craft\queue\Queue;
-use craft\queue\QueueInterface;
+use Illuminate\Queue\Failed\CountableFailedJobProvider;
+use Illuminate\Support\Facades\Queue;
+use Throwable;
 use zaengle\phonehome\enums\StatusCheck;
 use zaengle\phonehome\models\Settings;
 use zaengle\phonehome\models\StatusCheckResult;
@@ -19,44 +19,62 @@ class QueueStatusCheck implements StatusCheckInterface
 
     public static function getDescription(): string
     {
-        return 'Monitors the Craft queue for failed, delayed, and pending jobs against configurable thresholds';
+        return 'Monitors the queue for failed, delayed, and pending jobs against configurable thresholds';
     }
 
     /**
-     * @param QueueInterface|null $queue
-     * @return StatusCheckResult
+     * Counts jobs on the site's default queue connection, across all of its queues, and failed jobs
+     * from Laravel's failed job store. A count that cannot be read is `null`. The check is then
+     * `unknown`, unless the counts that could be read already call for a warning or worse.
+     *
+     * The arguments are for tests.
      */
-    public static function check(?QueueInterface $queue = null): StatusCheckResult
+    public static function check(?object $queue = null, ?object $failer = null, ?Settings $settings = null): StatusCheckResult
     {
-        $queue = $queue ?? Craft::$app->getQueue();
+        $settings ??= PhoneHome::getInstance()->getSettings();
+        $errors = [];
 
-        // getTotalFailed(), getTotalDelayed(), getTotalWaiting() and getTotalReserved()
-        // are declared on craft\queue\Queue, not on QueueInterface, so a site that has
-        // swapped in another yii\queue driver has no counts for us to score. Craft
-        // guards the same way before offering its own Queue Manager utility.
-        if (!$queue instanceof Queue) {
-            return self::getUnsupportedDriverResult($queue);
+        $counts = ['delayed' => null, 'waiting' => null, 'failed' => null, 'reserved' => null];
+
+        try {
+            $queue ??= Queue::connection();
+
+            // The database, Redis and SQS drivers have these. They are not on Laravel's contract.
+            if (method_exists($queue, 'totalPendingSize')) {
+                $counts['delayed'] = (int)$queue->totalDelayedSize();
+                $counts['waiting'] = (int)$queue->totalPendingSize();
+                $counts['reserved'] = (int)$queue->totalReservedSize();
+            } else {
+                $errors[] = sprintf('Job counts are unavailable for this queue driver (%s).', $queue::class);
+            }
+        } catch (Throwable $e) {
+            // Only the class: a connection error message can carry the connection's credentials
+            $errors[] = sprintf('The queue could not be read (%s).', $e::class);
         }
 
-        /** @var Settings $settings */
-        $settings = PhoneHome::getInstance()->getSettings();
+        try {
+            $failer ??= app('queue.failer');
 
-        // Read each count once. getTotal*() re-queries on every call, so reading them
-        // twice would let the reported status disagree with the reported counts.
-        $failed = $queue->getTotalFailed();
-        $delayed = $queue->getTotalDelayed();
-        $waiting = $queue->getTotalWaiting();
-        $reserved = $queue->getTotalReserved();
+            if ($failer instanceof CountableFailedJobProvider) {
+                $counts['failed'] = (int)$failer->count();
+            } else {
+                $errors[] = sprintf('Failed jobs cannot be counted (%s).', $failer::class);
+            }
+        } catch (Throwable $e) {
+            $errors[] = sprintf('Failed jobs could not be read (%s).', $e::class);
+        }
+
+        $status = self::getStatus($counts['failed'], $counts['delayed'], $counts['waiting'], $settings);
+
+        if ($errors !== [] && $status === StatusCheck::OK) {
+            $status = StatusCheck::UNKNOWN;
+        }
 
         return new StatusCheckResult([
             'name' => self::getName(),
-            'status' => self::getStatus($failed, $delayed, $waiting, $settings),
+            'status' => $status,
             'description' => self::getDescription(),
-            'meta' => [
-                'delayed' => $delayed,
-                'waiting' => $waiting,
-                'failed' => $failed,
-                'reserved' => $reserved,
+            'meta' => $counts + [
                 'thresholds' => [
                     'failed' => [
                         'warning' => $settings->getQueueFailedWarningThreshold(),
@@ -73,16 +91,16 @@ class QueueStatusCheck implements StatusCheckInterface
                         'critical' => $settings->getQueuePendingCriticalThreshold(),
                     ],
                 ],
-            ],
+            ] + ($errors === [] ? [] : ['error' => implode(' ', $errors)]),
         ]);
     }
 
-    protected static function getStatus(int $failed, int $delayed, int $waiting, Settings $settings): StatusCheck
+    protected static function getStatus(?int $failed, ?int $delayed, ?int $waiting, Settings $settings): StatusCheck
     {
         $statuses = [
-            self::getFailedJobsStatus($failed, $settings),
-            self::getDelayedJobsStatus($delayed, $settings),
-            self::getPendingJobsStatus($waiting, $settings),
+            self::getFailedJobsStatus($failed ?? 0, $settings),
+            self::getDelayedJobsStatus($delayed ?? 0, $settings),
+            self::getPendingJobsStatus($waiting ?? 0, $settings),
         ];
 
         // CRITICAL takes precedence, then WARNING, then OK
@@ -139,21 +157,5 @@ class QueueStatusCheck implements StatusCheckInterface
         }
 
         return StatusCheck::OK;
-    }
-
-    protected static function getUnsupportedDriverResult(object $queue): StatusCheckResult
-    {
-        return new StatusCheckResult([
-            'name' => self::getName(),
-            'status' => StatusCheck::OK,
-            'description' => self::getDescription(),
-            'meta' => [
-                'error' => sprintf(
-                    'Job counts are unavailable for this queue driver (%s); only %s reports them.',
-                    $queue::class,
-                    Queue::class,
-                ),
-            ],
-        ]);
     }
 }
