@@ -4,14 +4,18 @@ namespace zaengle\phonehome\services;
 
 use Composer\InstalledVersions;
 use Craft;
-use craft\db\Connection;
-use craft\enums\CmsEdition;
 use craft\helpers\App;
-use craft\helpers\Db;
 use craft\helpers\Json;
-use craft\models\UpdateRelease;
+use CraftCms\Aliases\Aliases;
+use CraftCms\Cms\Cms;
+use CraftCms\Cms\Database\ConnectionConfig;
+use CraftCms\Cms\Edition;
+use CraftCms\Cms\Support\Env;
+use CraftCms\Cms\Support\Facades\Images;
+use CraftCms\Cms\Support\Facades\Plugins;
+use CraftCms\Cms\Support\PHP;
+use CraftCms\Cms\Update\Updates;
 use OutOfBoundsException;
-use RequirementsChecker;
 use Throwable;
 use yii\base\Arrayable;
 use yii\base\Component;
@@ -20,6 +24,7 @@ use zaengle\phonehome\events\RegisterStatusChecksEvent;
 use zaengle\phonehome\helpers\RevisionResolver;
 use zaengle\phonehome\PhoneHome;
 use zaengle\phonehome\statuschecks\StatusCheckInterface;
+use function CraftCms\Cms\normalizeVersion;
 
 /**
  * Report service
@@ -72,6 +77,22 @@ class Report extends Component
     public const OUTSIDE_ROOT = '(outside project root)';
 
     /**
+     * @var string[] The names of Laravel config entries whose values are secrets, such as `app.key`,
+     * `database.connections.mysql.password` or `services.ses.secret`.
+     */
+    public const SECRET_CONFIG_KEYS = [
+        'access_key',
+        'api_key',
+        'client_secret',
+        'key',
+        'password',
+        'previous_keys',
+        'secret',
+        'secret_key',
+        'token',
+    ];
+
+    /**
      * @var string[] The top-level keys of the default report, in the order they are reported. They
      * are the fields that the Phone Home dashboard and the site verification runner read, plus
      * `api_version`, which every consumer needs to interpret the rest.
@@ -109,7 +130,7 @@ class Report extends Component
      *
      * By default the report carries only SLIM_KEYS, with `system` reduced to SLIM_SYSTEM_KEYS. The
      * full report, which adds `meta` and the rest of `system`, is returned only when the site sets
-     * `fullReport` in `config/phonehome.php`. No request parameter can turn it on. Both shapes go
+     * `fullReport` in `config/craft/phonehome.php`. No request parameter can turn it on. Both shapes go
      * through the same redaction.
      *
      * @param bool $expandPhpInfo Ignored. phpinfo() output is no longer reported, and the parameter
@@ -151,12 +172,12 @@ class Report extends Component
             'api_version' => fn() => PhoneHome::getApiVersion(),
             'build_id' => fn() => Craft::$app->config->general->buildId,
             'timestamp' => fn() => date('c'),
-            'php_version' => fn() => App::phpVersion(),
-            'craft_version' => fn() => Craft::$app->getVersion(),
+            'php_version' => fn() => PHP::version(),
+            'craft_version' => fn() => Cms::version(),
             'craft_edition' => fn() => $this->getCraftEdition(),
             'ip_address' => fn() => Craft::$app->getRequest()->getRemoteIP() ?? 'unknown',
-            'environment' => fn() => App::env('CRAFT_ENVIRONMENT') ?? 'unknown',
-            'dev_mode' => fn() => App::devMode(),
+            'environment' => fn() => Env::get('CRAFT_ENVIRONMENT') ?? 'unknown',
+            'dev_mode' => fn() => app()->hasDebugModeEnabled(),
             'composer_lock_updated' => fn() => $this->fileUpdatedAt(Craft::$app->getComposer()->getLockPath()),
             'revision' => fn() => $this->getRevisionInfo(),
             'npm' => fn() => $this->getNpmInfo(),
@@ -187,11 +208,11 @@ class Report extends Component
 
         $sources = [
             'the security key' => fn() => [Craft::$app->getConfig()->getGeneral()->securityKey],
-            'the database password' => fn() => [Craft::$app->getConfig()->getDb()->password],
+            'the Laravel config secrets' => fn() => $this->configSecrets($this->laravelConfig()),
             'the Redis passwords' => fn() => $this->redisPasswords(),
             'the mail transport secrets' => fn() => $this->mailTransportSecrets(),
             'the sensitive additional environment values' => fn() => $this->sensitiveValues(array_map(
-                fn(string $key) => App::env($key),
+                fn(string $key) => Env::get($key),
                 $this->additionalEnvKeys(),
             )),
         ];
@@ -205,6 +226,60 @@ class Report extends Component
         }
 
         return array_values(array_map(fn($secret) => is_string($secret) ? $secret : null, $secrets));
+    }
+
+    /**
+     * Craft 6 keeps the app key, database, Redis, mail and service credentials in Laravel's config.
+     * Overridable so the redaction can be exercised without a booted Craft application.
+     *
+     * @return array<mixed>
+     */
+    protected function laravelConfig(): array
+    {
+        return config()->all();
+    }
+
+    /**
+     * Collects the secrets found anywhere in Laravel's config: the values of SECRET_CONFIG_KEYS, and
+     * the password of any connection URL.
+     *
+     * A key such as `app.key` is often written as `base64:…`, so the encoded part is returned as well.
+     *
+     * @param array<mixed> $config
+     * @return list<string>
+     */
+    protected function configSecrets(array $config, bool $secret = false): array
+    {
+        $secrets = [];
+
+        foreach ($config as $name => $value) {
+            $isSecret = $secret || in_array($name, self::SECRET_CONFIG_KEYS, true);
+
+            if (is_array($value)) {
+                array_push($secrets, ...$this->configSecrets($value, $isSecret));
+                continue;
+            }
+
+            if (!is_string($value) || $value === '') {
+                continue;
+            }
+
+            if ($isSecret) {
+                $secrets[] = $value;
+
+                if (str_starts_with($value, 'base64:')) {
+                    $secrets[] = substr($value, 7);
+                }
+            } elseif ($name === 'url') {
+                $password = parse_url($value, PHP_URL_PASS);
+
+                if (is_string($password)) {
+                    array_push($secrets, $password, rawurldecode($password));
+                }
+            }
+        }
+
+        return $secrets;
     }
 
     /**
@@ -279,11 +354,11 @@ class Report extends Component
      */
     protected function mailTransportSecrets(): array
     {
-        $settings = App::mailSettings()->transportSettings ?? [];
+        $settings = App::mailSettings()->transportSettings;
 
         return $this->sensitiveValues(array_map(
-            fn($value) => is_string($value) ? App::parseEnv($value) : $value,
-            is_array($settings) ? $settings : [],
+            fn($value) => is_string($value) ? Env::parse($value) : $value,
+            $settings ?? [],
         ));
     }
 
@@ -430,7 +505,7 @@ class Report extends Component
             }
 
             $key = trim($key);
-            $value = App::env($key);
+            $value = Env::get($key);
             if ($value !== null) {
                 $meta[$key] = $value;
             }
@@ -630,7 +705,7 @@ class Report extends Component
      */
     protected function findNpmManifest(): ?array
     {
-        $root = Craft::getAlias('@root');
+        $root = Aliases::get('@root');
 
         if (!is_string($root)) {
             return null;
@@ -816,11 +891,11 @@ class Report extends Component
             $file = $verification['revisionFile'] ?? null;
 
             return (new RevisionResolver(
-                root: (string)Craft::getAlias('@root'),
+                root: (string)Aliases::get('@root'),
                 lockPath: Craft::$app->getComposer()->getLockPath(),
                 configuredEnv: is_string($env) ? $env : null,
                 configuredFile: is_string($file) ? $file : null,
-                env: fn(string $name): mixed => App::env($name),
+                env: fn(string $name): mixed => Env::get($name),
             ))->resolve();
         } catch (Throwable $e) {
             $this->logError('Could not establish the revision: ' . $e->getMessage());
@@ -849,7 +924,7 @@ class Report extends Component
     {
         return [
             'name' => 'PHP',
-            'version' => App::phpVersion(),
+            'version' => PHP::version(),
         ];
     }
 
@@ -876,23 +951,23 @@ class Report extends Component
             ];
         }
 
-        $updatesService = Craft::$app->getUpdates();
+        $updatesService = $this->updatesService();
         $info = [
             'php' => $this->getPhpInfo(),
             'os' => $this->getOsInfo(),
             'database' => $this->getDatabaseInfo(),
             'image' => $this->getImageDriverInfo(),
             'craft' => [
-                'version' => Craft::$app->getVersion(),
+                'version' => Cms::version(),
                 'edition' => $this->getCraftEdition(),
                 'update_status' => [
-                    'total_available_updates' => $updatesService->getTotalAvailableUpdates(true),
-                    'pending_migrations' => $updatesService->getPendingMigrationHandles(),
-                    'was_craft_breakpoint_skipped' => $updatesService->getWasCraftBreakpointSkipped(),
-                    'is_update_pending' => $updatesService->getIsUpdatePending(),
-                    'is_craft_update_pending' => $updatesService->getIsCraftUpdatePending(),
-                    'is_plugin_update_pending' => $updatesService->getIsPluginUpdatePending(),
-                    'is_critical_update_available' => $updatesService->getIsCriticalUpdateAvailable(true),
+                    'total_available_updates' => $updatesService->totalAvailableUpdates(true),
+                    'pending_migrations' => $updatesService->pendingMigrationHandles(),
+                    'was_craft_breakpoint_skipped' => $updatesService->wasCraftBreakpointSkipped(),
+                    'is_update_pending' => $updatesService->isUpdatePending(),
+                    'is_craft_update_pending' => $updatesService->isCraftUpdatePending(),
+                    'is_plugin_update_pending' => $updatesService->isPluginUpdatePending(),
+                    'is_critical_update_available' => $updatesService->isCriticalUpdateAvailable(true),
                 ],
                 'requirements' => $this->requirementsStatus(),
                 'aliases' => $this->getAliases(),
@@ -921,7 +996,7 @@ class Report extends Component
         $db = Craft::$app->getDb();
         return [
             'name' => $db->getDriverLabel(),
-            'version' => App::normalizeVersion($db->getSchema()->getServerVersion()),
+            'version' => normalizeVersion($db->getSchema()->getServerVersion()),
             'row_formats' => $this->getRowFormatInfo(),
         ];
     }
@@ -1002,18 +1077,19 @@ class Report extends Component
 
     protected function getImageDriverInfo(): array
     {
-        $imagesService = Craft::$app->getImages();
-        $driverName = $imagesService->getIsGd() ? 'GD' : 'Imagick';
+        $driverName = Images::getIsGd() ? 'GD' : 'Imagick';
 
         return [
             'name' => $driverName,
-            'version' => $imagesService->getVersion(),
+            'version' => Images::getVersion(),
         ];
     }
 
     protected function getAliases(): array
     {
-        $aliases = [];
+        // Craft 6 keeps its aliases in its own store. Yii's list holds only the ones set directly on it.
+        $aliases = Aliases::getAll();
+
         foreach (Craft::$aliases as $alias => $value) {
             if (is_array($value)) {
                 foreach ($value as $a => $v) {
@@ -1024,7 +1100,7 @@ class Report extends Component
             }
         }
 
-        $root = Craft::getAlias('@root');
+        $root = Aliases::get('@root');
 
         return $this->relativiseAliases($aliases, is_string($root) ? $root : null);
     }
@@ -1145,7 +1221,7 @@ class Report extends Component
 
     protected function getPluginsInfo(): array
     {
-        return collect(Craft::$app->getPlugins()->getAllPluginInfo())
+        return collect(Plugins::getAllPluginInfo()->all())
             ->mapWithKeys(function($info, $handle) {
                 return [
                     $handle => [
@@ -1169,7 +1245,7 @@ class Report extends Component
     {
         $nonPluginModuleHandles = array_diff(
             array_keys(Craft::$app->modules),
-            array_keys(Craft::$app->getPlugins()->getAllPluginInfo())
+            array_keys(Plugins::getAllPluginInfo()->all())
         );
 
         $modules = [];
@@ -1190,62 +1266,62 @@ class Report extends Component
         $updates = [];
 
         try {
-            PhoneHome::info('Starting Craft update check...');
-            $updatesService = Craft::$app->getUpdates();
-            $updatesModel = $updatesService->getUpdates(true);
-            PhoneHome::info('Got updates model: ' . json_encode($updatesModel));
+            $this->logInfo('Starting Craft update check...');
+            $updatesModel = $this->updatesService()->getUpdates(true);
+
+            // Craft answers a failed check with an empty result that has no fetch date
+            if ($updatesModel->dateFetched === null) {
+                $this->logError('Craft could not check for updates, so none are reported.');
+            }
 
             // Extract CMS updates
-            if ($updatesModel->cms) {
-                foreach ($updatesModel->cms->releases as $release) {
-                    /* @var UpdateRelease $release */
-                    $updates[] = [
-                        'name' => 'Craft CMS',
-                        'version' => $release->version,
-                        'package' => 'craftcms/cms',
-                        'critical' => $release->critical,
-                        'release_date' => $release->date?->format('c'),
-                    ];
-                }
-
-                PhoneHome::info('Added ' . count($updatesModel->cms->releases) . ' Craft CMS updates');
+            foreach ($updatesModel->cms->releases as $release) {
+                $updates[] = [
+                    'name' => 'Craft CMS',
+                    'version' => $release->version,
+                    'package' => 'craftcms/cms',
+                    'critical' => $release->isCritical($updatesModel->cms),
+                    'release_date' => $release->date?->format('c'),
+                ];
             }
 
             // Extract plugin updates
             foreach ($updatesModel->plugins as $pluginHandle => $pluginData) {
-                if (!empty($pluginData->releases)) {
-                    foreach ($pluginData->releases as $release) {
-                        $updates[] = [
-                            'name' => $pluginHandle,
-                            'abandoned' => $pluginData->abandoned,
-                            'status' => $pluginData->status,
-                            'version' => $release->version,
-                            'package' => $pluginData->packageName,
-                            'critical' => $release->critical,
-                            'release_date' => $release->date?->format('c'),
-                        ];
-                    }
-
-                    PhoneHome::info("Added " . count($pluginData->releases) . " updates for plugin $pluginHandle");
+                foreach ($pluginData->releases as $release) {
+                    $updates[] = [
+                        'name' => $pluginHandle,
+                        'abandoned' => $pluginData->abandoned,
+                        'status' => $pluginData->status->value,
+                        'version' => $release->version,
+                        'package' => $pluginData->packageName,
+                        'critical' => $release->isCritical($pluginData),
+                        'release_date' => $release->date?->format('c'),
+                    ];
                 }
             }
         } catch (\Throwable $e) {
-            PhoneHome::error('Error extracting detailed update info: ' . $e->getMessage());
+            $this->logError('Error extracting detailed update info: ' . $e->getMessage());
         }
 
-        PhoneHome::info('Total updates found: ' . count($updates));
+        $this->logInfo('Total updates found: ' . count($updates));
 
         return $updates;
     }
 
+    protected function logInfo(string $message): void
+    {
+        PhoneHome::info($message);
+    }
+
+    protected function updatesService(): Updates
+    {
+        return app(Updates::class);
+    }
+
     public function requirementsStatus(): array
     {
-        $reqCheck = new RequirementsChecker();
-        $dbConfig = Craft::$app->getConfig()->getDb();
-        $reqCheck->dsn = $dbConfig->dsn;
-        $reqCheck->dbDriver = $dbConfig->dsn ? Db::parseDsn($dbConfig->dsn, 'driver') : Connection::DRIVER_MYSQL;
-        $reqCheck->dbUser = $dbConfig->user;
-        $reqCheck->dbPassword = $dbConfig->password;
+        // Set up with the site's own database connection, as Craft does for its requirement checks
+        $reqCheck = ConnectionConfig::requirementsChecker();
         $reqCheck->checkCraft();
 
         return $reqCheck->getResult()['requirements'];
@@ -1253,10 +1329,7 @@ class Report extends Component
 
     private function getCraftEdition(): string
     {
-        if (class_exists(CmsEdition::class, false) && Craft::$app->edition instanceof CmsEdition) {
-            return Craft::$app->edition->name;
-        }
-        return Craft::$app->getEditionName();
+        return Edition::get()->name;
     }
 
     private function getStatusChecks(): array

@@ -1,13 +1,14 @@
 <?php
 /**
- * Phonehome plugin for Craft CMS 4.x
+ * Phonehome plugin for Craft CMS 6.x
+ *
+ * This file belongs at config/craft/phonehome.php
  *
  * @link      https://zaengle.com/
  * @copyright Copyright (c) 2025 Zaengle Corp
  *
  */
 
-use craft\helpers\App;
 return [
 //    // The name of the environment variable holding the token, in single quotes. The plugin resolves
 //    // it when it checks a request, so the secret itself never sits in settings or the control panel.

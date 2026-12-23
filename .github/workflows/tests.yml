@@ -17,9 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The committed lockfile cannot install below 8.3: craftcms/cms 5.x requires ^8.2, but
-        # lcobucci/clock pulls the floor up to ~8.3. composer.json itself still allows >=8.1.
-        php: ['8.3', '8.4']
+        # Craft 6 and the Yii adapter require PHP 8.5.
+        php: ['8.5']
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
@@ -44,7 +43,7 @@ jobs:
       - name: Set up PHP
         uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
         with:
-          php-version: '8.3'
+          php-version: '8.5'
           coverage: none
 
       - name: Install dependencies

@@ -3,7 +3,11 @@
 namespace zaengle\phonehome\services;
 
 use Craft;
-use craft\helpers\DateTimeHelper;
+use CraftCms\Cms\Gql\Settings as GqlSettings;
+use CraftCms\Cms\Support\DateTimeHelper;
+use CraftCms\Cms\Support\Facades\Gql;
+use CraftCms\Cms\Support\Facades\Plugins;
+use CraftCms\Cms\Support\Facades\ProjectConfig;
 use Throwable;
 use yii\base\Component;
 use yii\caching\CacheInterface;
@@ -107,7 +111,8 @@ class Features extends Component
 
     protected function graphqlEnabled(): bool
     {
-        return (bool)Craft::$app->getConfig()->getGeneral()->enableGql;
+        // Craft 6 keeps this in its GraphQL settings. The `enableGql` config setting is deprecated.
+        return app(GqlSettings::class)->enabled;
     }
 
     /**
@@ -122,9 +127,10 @@ class Features extends Component
             return false;
         }
 
-        $expiry = DateTimeHelper::toDateTime($token['expiryDate'] ?? false) ?: null;
+        // Only the instant is compared, so it is not converted to the site's time zone
+        $expiry = DateTimeHelper::toDateTime($token['expiryDate'] ?? false, setToSystemTimeZone: false) ?: null;
 
-        if ($expiry !== null && $expiry->getTimestamp() <= DateTimeHelper::currentTimeStamp()) {
+        if ($expiry !== null && $expiry->getTimestamp() <= time()) {
             return false;
         }
 
@@ -139,22 +145,22 @@ class Features extends Component
 
     protected function publicTokenConfig(): array
     {
-        return Craft::$app->getProjectConfig()->get('graphql.publicToken') ?? [];
+        return ProjectConfig::get('graphql.publicToken') ?? [];
     }
 
     protected function schemas(): iterable
     {
-        return Craft::$app->getGql()->getSchemas();
+        return Gql::getSchemas();
     }
 
-    protected function getPlugin(string $handle): ?object
+    protected function getPlugin(string $handle): mixed
     {
-        return Craft::$app->getPlugins()->getPlugin($handle);
+        return Plugins::getPlugin($handle);
     }
 
     protected function publicRegistration(): bool
     {
-        return (bool)Craft::$app->getProjectConfig()->get('users.allowPublicRegistration');
+        return (bool)ProjectConfig::get('users.allowPublicRegistration');
     }
 
     /**
@@ -162,7 +168,6 @@ class Features extends Component
      */
     protected function formie(): ?array
     {
-        /** @var mixed $plugin */
         $plugin = $this->getPlugin('formie');
 
         if ($plugin === null) {
@@ -202,7 +207,6 @@ class Features extends Component
      */
     protected function freeform(): ?array
     {
-        /** @var mixed $plugin */
         $plugin = $this->getPlugin('freeform');
 
         if ($plugin === null) {

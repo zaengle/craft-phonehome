@@ -6,6 +6,10 @@ This project welcomes contributions and suggestions that create meaningful value
 
 All contributions are subject to the [plugin license](./LICENSE.md).
 
+## Branches
+
+Craft 6 support is developed on the `dev-craft-6` branch and needs PHP 8.5. The `2.x` versions support Craft 4 and 5.
+
 ## Coding standards
 
 This project follows the [Craft CMS coding standards](https://craftcms.com/docs/5.x/extend/coding-guidelines.html) for PHP, Twig, and JavaScript code.

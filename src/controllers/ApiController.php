@@ -3,7 +3,6 @@
 namespace zaengle\phonehome\controllers;
 
 use Craft;
-use craft\helpers\App;
 use craft\web\Controller;
 use yii\web\BadRequestHttpException;
 use yii\web\MethodNotAllowedHttpException;
@@ -14,6 +13,7 @@ use zaengle\phonehome\enums\TokenDecision;
 use zaengle\phonehome\helpers\FailedAttemptLog;
 use zaengle\phonehome\helpers\TokenCheck;
 use zaengle\phonehome\PhoneHome;
+use function CraftCms\Cms\t;
 
 class ApiController extends Controller
 {
@@ -75,10 +75,10 @@ class ApiController extends Controller
         $settings = PhoneHome::$plugin->getSettings();
         $configured = $settings->getToken();
 
-        switch (TokenCheck::decide($provided, $configured, App::devMode())) {
+        switch (TokenCheck::decide($provided, $configured, app()->hasDebugModeEnabled())) {
             case TokenDecision::Accept:
                 if ($settings->getTokenStoredAsLiteral()) {
-                    PhoneHome::warning('The Phone Home token is saved in project config as a value. Store it in an environment variable and enter it on the plugin settings page as $VARIABLE_NAME, or set it in config/phonehome.php.');
+                    PhoneHome::warning('The Phone Home token is saved in project config as a value. Store it in an environment variable and enter it on the plugin settings page as $VARIABLE_NAME, or set it in config/craft/phonehome.php.');
                 }
 
                 return;
@@ -148,9 +148,10 @@ class ApiController extends Controller
     /**
      * Builds the exception Craft throws for an action route that does not exist, in
      * `craft\web\Application::_processActionRequest()`, so that both are rendered the same way.
+     * Craft 6 translates it with its own `t()` function.
      */
     public static function notFound(): NotFoundHttpException
     {
-        return new NotFoundHttpException(Craft::t('yii', 'Page not found.'));
+        return new NotFoundHttpException(t('Page not found.'));
     }
 }

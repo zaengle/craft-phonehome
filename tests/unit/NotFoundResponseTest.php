@@ -2,12 +2,12 @@
 
 namespace zaengle\phonehome\tests\unit;
 
-use Craft;
 use craft\web\Controller;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use yii\web\NotFoundHttpException;
 use zaengle\phonehome\controllers\ApiController;
+use function CraftCms\Cms\t;
 
 /**
  * Covers the response to a request that fails authentication outside dev mode, which must match the
@@ -19,37 +19,37 @@ class NotFoundResponseTest extends TestCase
      * Reads the exception Craft throws for an unknown action route from the installed Craft source, so
      * that a change in Craft makes this test fail rather than leaving the two responses apart.
      *
-     * @return array{string, string} The translation category and message
+     * @return string The message, which Craft translates with its `t()` function
      */
-    private static function craftNotFoundMessage(): array
+    private static function craftNotFoundMessage(): string
     {
-        $source = file_get_contents(__DIR__ . '/../../vendor/craftcms/cms/src/web/Application.php');
+        $source = file_get_contents(__DIR__ . '/../../vendor/craftcms/yii2-adapter/legacy/web/Application.php');
         self::assertIsString($source);
 
         $matched = preg_match(
-            '/function _processActionRequest\(.*?InvalidRouteException\).*?new NotFoundHttpException\(Craft::t\(\'(\w+)\', \'([^\']+)\'\)/s',
+            '/function _processActionRequest\(.*?InvalidRouteException.*?new NotFoundHttpException\(t\(\'([^\']+)\'\)/s',
             $source,
             $matches,
         );
         self::assertSame(1, $matched, 'Craft no longer throws a translated NotFoundHttpException for an unknown action route.');
 
-        return [$matches[1], $matches[2]];
+        return $matches[1];
     }
 
     public function testMatchesCraftsUnknownActionException(): void
     {
-        [$category, $message] = self::craftNotFoundMessage();
+        $message = self::craftNotFoundMessage();
         $exception = ApiController::notFound();
 
         self::assertSame(NotFoundHttpException::class, $exception::class);
         self::assertSame(404, $exception->statusCode);
         self::assertSame(0, $exception->getCode());
-        self::assertSame(Craft::t($category, $message), $exception->getMessage());
+        self::assertSame(t($message), $exception->getMessage());
     }
 
     public function testCraftsMessageIsTheOneThePluginUses(): void
     {
-        self::assertSame(['yii', 'Page not found.'], self::craftNotFoundMessage());
+        self::assertSame('Page not found.', self::craftNotFoundMessage());
     }
 
     /**

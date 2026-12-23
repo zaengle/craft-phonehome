@@ -2,7 +2,7 @@
 
 Phonehome exposes a single controller endpoint at `/actions/phonehome/api` with information about your Craft installation and the server environment it is installed in. 
 
-The plugin can be configured either via its settings page in the Craft control panel or via its config file, a starter version of which will be automatically created at `config/phonehome.php` as part of the plugin's install command.
+The plugin can be configured either via its settings page in the Craft control panel or via its config file, a starter version of which will be automatically created at `config/craft/phonehome.php` as part of the plugin's install command.
 
 ## Getting started
 
@@ -12,13 +12,13 @@ The config file supports the following keys:
 
 The token can also be set on the plugin's settings page, but only as an environment variable reference such as `$PHONEHOME_TOKEN`. Plugin settings saved in the control panel are written to project config, which sites commit to their repositories, so the settings page keeps the token out of project config by refusing a token typed in as a value. The reference must be `$` followed by the variable name, with nothing before or after it. The `${PHONEHOME_TOKEN}` form, a reference with a path after it, and an `@alias` are not accepted. A reference to a variable that is unset in the current environment can still be saved, because it may be set elsewhere.
 
-A site that already has a token saved on the settings page as a value keeps working. The settings page shows a warning in place of the value, and the plugin log records a warning on each authenticated request, until the token is moved to an environment variable or to `config/phonehome.php`. To move it, add the token to the environment, for example as `PHONEHOME_TOKEN`, enter `$PHONEHOME_TOKEN` on the settings page and save. Saving the settings page with the token field left empty is refused, and the stored value stays as it was. The old value remains in the history of your project config files.
-- `fullReport` - set to `true` to return the full report instead of only the fields the Phone Home dashboard uses. The full report adds the `meta` section and the rest of `system`, as described in [the API documentation](./03-api.md#default-and-full-reports). It is meant as a troubleshooting aid, so turn it on while you need it and off again afterwards. It defaults to `false` and is read only from `config/phonehome.php`. The settings page has no field for it, and no request parameter can turn it on.
-- `additionalEnvKeys` - an array of environment keys to include in the API response. These keys will be added to the `meta` section of the response, which only the full report carries, so the setting has no effect unless `fullReport` is `true`. It lets you send custom site-specific or environment-specific data to the Phone Home service. This setting is read only from `config/phonehome.php`. A value whose name Craft considers sensitive is masked, and credentials and query strings are stripped from URL values, so a connection string does not leak its password.
+A site that already has a token saved on the settings page as a value keeps working. The settings page shows a warning in place of the value, and the plugin log records a warning on each authenticated request, until the token is moved to an environment variable or to `config/craft/phonehome.php`. To move it, add the token to the environment, for example as `PHONEHOME_TOKEN`, enter `$PHONEHOME_TOKEN` on the settings page and save. Saving the settings page with the token field left empty is refused, and the stored value stays as it was. The old value remains in the history of your project config files.
+- `fullReport` - set to `true` to return the full report instead of only the fields the Phone Home dashboard uses. The full report adds the `meta` section and the rest of `system`, as described in [the API documentation](./03-api.md#default-and-full-reports). It is meant as a troubleshooting aid, so turn it on while you need it and off again afterwards. It defaults to `false` and is read only from `config/craft/phonehome.php`. The settings page has no field for it, and no request parameter can turn it on.
+- `additionalEnvKeys` - an array of environment keys to include in the API response. These keys will be added to the `meta` section of the response, which only the full report carries, so the setting has no effect unless `fullReport` is `true`. It lets you send custom site-specific or environment-specific data to the Phone Home service. This setting is read only from `config/craft/phonehome.php`. A value whose name Craft considers sensitive is masked, and credentials and query strings are stripped from URL values, so a connection string does not leak its password.
 
 `fullReport`, `additionalEnvKeys` and `verification` are config-file only. A value saved through the control panel or project config is ignored, because these settings decide what the site reports, and that should only be changeable by someone with access to the code.
 
-The `backupExcludeTables` and `backupExcludePatterns` settings were removed in 1.9.0, and the plugin no longer changes database backups in any way. If your config file still sets them, they are ignored, the tables they named are included in full, and the plugin log warns about it once a day. Remove them from `config/phonehome.php`.
+The `backupExcludeTables` and `backupExcludePatterns` settings were removed in 1.9.0, and the plugin no longer changes database backups in any way. If your config file still sets them, they are ignored, the tables they named are included in full, and the plugin log warns about it once a day. Remove them from `config/craft/phonehome.php`.
 
 Example:
 
@@ -35,7 +35,7 @@ return [
 
 ## Failed authentication attempts
 
-Requests that fail authentication are logged as warnings in the plugin's log file, with the client IP address, the endpoint and whether the token was missing or wrong. A site with no token configured is logged as such. The token itself is never logged. Each address produces at most one line every five minutes, so repeated failures do not fill the log. A log line looks like this:
+Requests that fail authentication are logged as warnings in the application log, `storage/logs/laravel.log` by default, with the client IP address, the endpoint and whether the token was missing or wrong. A site with no token configured is logged as such. The token itself is never logged. Each address produces at most one line every five minutes, so repeated failures do not fill the log. A log line looks like this:
 
 ```
 Failed authentication attempt from 203.0.113.5 to phonehome/api/index (wrong token). Further failed attempts from this address are not logged for 300 seconds.
@@ -43,7 +43,7 @@ Failed authentication attempt from 203.0.113.5 to phonehome/api/index (wrong tok
 
 A token shorter than 32 characters is logged as an error instead, at most once every five minutes for the whole site.
 
-The logged address is the one the request reports through Craft's `Request::getUserIP()`. Which forwarded headers Craft reads depends on its `trustedHosts` and `ipHeaders` request settings, so the logged address may not be the real client address. On a site behind a proxy, load balancer or CDN, configure those settings as described in Craft's documentation for the address to be meaningful.
+The logged address is the one the request reports through Craft's `Request::getUserIP()`. Craft 6 reads forwarded headers only from the proxies Laravel is set to trust, so the logged address may not be the real client address. On a site behind a proxy, load balancer or CDN, configure trusted proxies for the address to be meaningful.
 
 The timing of log lines is kept in Craft's cache, keyed by a hash of the address, and every entry expires on its own. If the cache cannot be used, the failed attempt is not logged and the plugin logs an error about the cache instead.
 
@@ -70,7 +70,7 @@ Notes:
 - If a warning threshold is higher than its matching critical threshold, it is clamped down to the critical value — but only when that critical level is enabled.
 - Setting all six to `0` disables queue scoring entirely; the check still reports the counts in `meta`.
 
-The check reads the counts from `craft\queue\Queue`. On a site that has swapped the `queue` component for another `yii\queue` driver those counts aren't available, so the check reports `ok` with an explanatory `meta.error` instead of failing the whole report.
+The check reads the counts from `craft\queue\Queue`, which on Craft 6 counts the jobs on Laravel's queue. On a site that has swapped the `queue` component for another `yii\queue` driver those counts aren't available, so the check reports `ok` with an explanatory `meta.error` instead of failing the whole report.
 
 Example:
 

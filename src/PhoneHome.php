@@ -4,6 +4,7 @@ namespace zaengle\phonehome;
 
 use Craft;
 use craft\base\Plugin as BasePlugin;
+use Illuminate\Support\Facades\File;
 use Twig\Error\LoaderError;
 use Twig\Error\RuntimeError;
 use Twig\Error\SyntaxError;
@@ -52,7 +53,7 @@ class PhoneHome extends BasePlugin
 
     public static function getSchemaPath(): string
     {
-        return Craft::getAlias('@zaengle/phonehome/schemas/PhonehomeApi.schema.json');
+        return __DIR__ . '/schemas/PhonehomeApi.schema.json';
     }
 
     public function init(): void
@@ -109,7 +110,7 @@ class PhoneHome extends BasePlugin
             'phonehome/settings',
             [
                 'settings' => $this->getSettings(),
-                'overrides' => array_keys(Craft::$app->getConfig()->getConfigFromFile(strtolower($this->handle))),
+                'overrides' => array_keys(config('craft.' . strtolower($this->handle), [])),
             ]
         );
     }
@@ -117,9 +118,11 @@ class PhoneHome extends BasePlugin
     protected function afterInstall(): void
     {
         $configSource = __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'config.example.php';
-        $configTarget = Craft::$app->getConfig()->configDir . DIRECTORY_SEPARATOR . $this->handle . '.php';
+        // Craft 6 reads its config files, and plugins', from Laravel's config/craft directory
+        $configTarget = config_path('craft/' . $this->handle . '.php');
 
         if (!file_exists($configTarget)) {
+            File::ensureDirectoryExists(dirname($configTarget));
             copy($configSource, $configTarget);
         }
     }

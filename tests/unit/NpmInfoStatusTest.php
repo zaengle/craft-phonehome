@@ -2,7 +2,7 @@
 
 namespace zaengle\phonehome\tests\unit;
 
-use Craft;
+use CraftCms\Aliases\Aliases;
 use PHPUnit\Framework\TestCase;
 use zaengle\phonehome\enums\NpmStatus;
 use zaengle\phonehome\tests\support\ReportProbe;
@@ -22,7 +22,7 @@ class NpmInfoStatusTest extends TestCase
         $this->report = new ReportProbe();
         $this->root = sys_get_temp_dir() . '/phonehome-npm-' . uniqid();
         mkdir($this->root);
-        Craft::setAlias('@root', $this->root);
+        Aliases::set('@root', $this->root);
     }
 
     protected function tearDown(): void
@@ -196,7 +196,7 @@ class NpmInfoStatusTest extends TestCase
      */
     public function testAnUnresolvableProjectRootIsReportedAsAnUnreadableManifest(): void
     {
-        Craft::setAlias('@root', null);
+        Aliases::remove('@root');
 
         $info = $this->report->npmInfo();
 

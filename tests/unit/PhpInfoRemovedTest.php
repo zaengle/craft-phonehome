@@ -61,7 +61,7 @@ class PhpInfoRemovedTest extends TestCase
 
     public function testCraftAppliesPluginSettingsWithoutRequiringEveryKeyToBeAnAttribute(): void
     {
-        $source = file_get_contents(__DIR__ . '/../../vendor/craftcms/cms/src/base/Plugin.php');
+        $source = file_get_contents(__DIR__ . '/../../vendor/craftcms/yii2-adapter/legacy/base/Plugin.php');
         self::assertIsString($source);
 
         self::assertMatchesRegularExpression('/function setSettings\(.*?->setAttributes\(\$settings, false\)/s', $source);

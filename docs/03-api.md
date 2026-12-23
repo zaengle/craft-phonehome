@@ -51,7 +51,7 @@ Since API version 2.0.0, the response contains only the fields the Phone Home da
 - `verification` and `verification_coverage`, which the site verification runner reads.
 - `system`, which carries only `os` and `database`.
 
-A site can opt in to the full report by setting `fullReport` to `true` in `config/phonehome.php`. The full report adds these fields to the default ones:
+A site can opt in to the full report by setting `fullReport` to `true` in `config/craft/phonehome.php`. The full report adds these fields to the default ones:
 
 - `meta`, which holds the values of the environment variables named by `additionalEnvKeys`.
 - `system.php`, `system.image` and `system.craft`, which hold the PHP version, the image driver, Craft's update status, its requirements and its aliases.
@@ -217,12 +217,12 @@ This is a default response. A full report adds the fields listed under [Default 
 
 Which features the site has switched on, added in API version 2.1.0. It carries yes or no answers and counts, never form names, field handles or integration names. `null` means unknown, not no.
 
-- `graphql.enabled` is Craft's `enableGql` setting. `graphql.public` is true when the public token is enabled, has not expired and its schema has a scope.
+- `graphql.enabled` is whether the GraphQL API is on, as set in Settings → GraphQL. `graphql.public` is true when the public token is enabled, has not expired and its schema has a scope.
 - `public_registration` is the Craft user setting. The Craft edition may still prevent registration.
 - `forms.formie` and `forms.freeform` count the forms with multiple pages, a signature field, a file upload field, an integration, or a payment, address lookup or AI field, that sends data to another service, and an integration that creates users. Spam and captcha checks are not counted, although some of them send submissions to another service. Each is `null` when the plugin is not installed and enabled, or could not be read. `third_party` or `creates_users` is `null` when any form leaves it unanswered, because it has an integration this plugin does not recognise or the installed Freeform version cannot list a form's integrations (verified on Freeform 5). The other counts are always numbers. Archived Freeform forms are counted, because a template that names one still renders it. Campaign integrations are not counted as sending data away.
 - `cached_at` is when `forms` was last checked, in UTC. Form counts are cached for 12 hours, so compare it with the time of any change you are looking for. `graphql` and `public_registration` are read on every request.
 
-To check again before the 12 hours are up, clear the site's data cache, from Utilities → Caches in the control panel or with `php craft clear-caches/data`. A scan with a failed check is cached for 10 minutes only. If a scan is cut off by a PHP time or memory limit, `formie` and `freeform` are `null` for 18 hours before it is tried again.
+To check again before the 12 hours are up, clear the site's data cache, from Utilities → Caches in the control panel or with `php artisan craft:clear-caches:data`. A scan with a failed check is cached for 10 minutes only. If a scan is cut off by a PHP time or memory limit, `formie` and `freeform` are `null` for 18 hours before it is tried again.
 
 ### The npm section
 
@@ -291,7 +291,9 @@ treated as a server path and given as `(outside project root)`.
 As a last line of defence, any string anywhere in the report that contains one of the site's known secrets has
 that value replaced with `[redacted]`. The known secrets are these:
 
-- The plugin token, Craft's `securityKey` and the database password.
+- The plugin token and Craft's `securityKey`.
+- The secrets in Laravel's config, such as the app key, the database, Redis and mail passwords and service
+  credentials. They are found by the entry's name, such as `password`, `secret`, `key` or `token`.
 - The password of the Redis connection behind the cache component, the session component and a `redis`
   component, when any of them uses Redis.
 - The settings of the system email transport whose names look sensitive, such as the SMTP password, resolved from

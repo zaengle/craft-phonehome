@@ -2,10 +2,10 @@
 
 namespace zaengle\phonehome\models;
 
-use Craft;
 use craft\base\Model;
-use craft\helpers\App;
+use CraftCms\Cms\Support\Env;
 use zaengle\phonehome\helpers\TokenCheck;
+use function CraftCms\Cms\t;
 
 /**
  * PhoneHome Plugin Settings Model
@@ -35,7 +35,7 @@ class Settings extends Model
     ];
 
     /**
-     * @var string[] Array settings read only from `config/phonehome.php`. Their public properties
+     * @var string[] Array settings read only from `config/craft/phonehome.php`. Their public properties
      * remain so that existing config files still load, but nothing reads the properties directly.
      * See getFileOnlySetting().
      */
@@ -111,7 +111,7 @@ class Settings extends Model
 
         if (is_int($value)) {
             if ($value < 0) {
-                $this->addError($attribute, Craft::t('phonehome', 'Threshold must be 0 or greater.'));
+                $this->addError($attribute, t('Threshold must be 0 or greater.', category: 'phonehome'));
             }
 
             return;
@@ -125,12 +125,12 @@ class Settings extends Model
         }
 
         if (!ctype_digit($value)) {
-            $this->addError($attribute, Craft::t('phonehome', 'Threshold must be a non-negative whole number, or an environment variable name beginning with $.'));
+            $this->addError($attribute, t('Threshold must be a non-negative whole number, or an environment variable name beginning with $.', category: 'phonehome'));
         }
     }
 
     /**
-     * Returns the contents of `config/phonehome.php`, resolved for the current environment.
+     * Returns the contents of `config/craft/phonehome.php`, resolved for the current environment.
      *
      * Some settings are honoured only when they come from this file, because Craft saves plugin
      * settings by assigning every public property from the posted values. Anything read through the
@@ -142,7 +142,7 @@ class Settings extends Model
     public function getFileConfig(): array
     {
         if ($this->fileConfig === null) {
-            $config = Craft::$app->getConfig()->getConfigFromFile('phonehome');
+            $config = config('craft.phonehome', []);
             $this->fileConfig = is_array($config) ? $config : [];
         }
 
@@ -174,7 +174,7 @@ class Settings extends Model
      */
     public function getFullReport(): bool
     {
-        return App::parseBooleanEnv($this->getFileConfig()['fullReport'] ?? false) === true;
+        return Env::parseBoolean($this->getFileConfig()['fullReport'] ?? false) === true;
     }
 
     /**
@@ -209,7 +209,7 @@ class Settings extends Model
      */
     public static function removedSettingsWarning(array $removed): string
     {
-        $message = sprintf('config/phonehome.php sets %s, which Phone Home no longer supports.', implode(' and ', $removed));
+        $message = sprintf('config/craft/phonehome.php sets %s, which Phone Home no longer supports.', implode(' and ', $removed));
 
         if (array_intersect($removed, ['backupExcludeTables', 'backupExcludePatterns']) !== []) {
             $message .= ' The plugin no longer changes database backups, so those tables are included in full.';
@@ -229,7 +229,7 @@ class Settings extends Model
      * already stored as a value keeps working at request time, with a warning, so this only stops
      * a new one from being saved.
      *
-     * A token set in `config/phonehome.php` is not checked here. The settings page cannot edit it,
+     * A token set in `config/craft/phonehome.php` is not checked here. The settings page cannot edit it,
      * so an error would only stop the other settings from being saved.
      */
     public function validateToken(string $attribute): void
@@ -241,12 +241,12 @@ class Settings extends Model
         $error = TokenCheck::settingsError($this->$attribute);
 
         if ($error !== null) {
-            $this->addError($attribute, Craft::t('phonehome', $error));
+            $this->addError($attribute, t($error, category: 'phonehome'));
         }
     }
 
     /**
-     * Whether the token comes from `config/phonehome.php` rather than from the settings page.
+     * Whether the token comes from `config/craft/phonehome.php` rather than from the settings page.
      */
     public function tokenSetInConfigFile(): bool
     {
@@ -255,7 +255,7 @@ class Settings extends Model
 
     /**
      * Whether the token is stored in project config as a value rather than as an environment
-     * variable reference. A token set in `config/phonehome.php` never counts, because it is not
+     * variable reference. A token set in `config/craft/phonehome.php` never counts, because it is not
      * saved to project config.
      */
     public function getTokenStoredAsLiteral(): bool
@@ -269,7 +269,7 @@ class Settings extends Model
      */
     public function getToken(): ?string
     {
-        return TokenCheck::normaliseConfigured(App::parseEnv($this->token), $this->token);
+        return TokenCheck::normaliseConfigured(Env::parse($this->token), $this->token);
     }
 
     /**
@@ -292,7 +292,7 @@ class Settings extends Model
      */
     public function getNpmPath(): ?string
     {
-        $value = App::parseEnv($this->npmPath);
+        $value = Env::parse($this->npmPath);
 
         return is_string($value) && trim($value) !== '' ? trim($value) : null;
     }
@@ -349,9 +349,9 @@ class Settings extends Model
             return $value;
         }
 
-        $parsed = App::parseEnv($value);
+        $parsed = Env::parse($value);
 
-        // App::parseEnv() returns null for an unset env var and can return a bool for
+        // Env::parse() returns null for an unset env var and can return a bool for
         // one set to "true"/"false"; neither is a threshold, so treat them as disabled
         // rather than casting them to 0 or 1.
         return is_numeric($parsed) ? (int) $parsed : 0;

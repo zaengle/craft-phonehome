@@ -6,15 +6,15 @@ Phonehome a secure API endpoint that returns comprehensive information about a C
 
 ## Requirements
 
-This plugin requires Craft CMS 4.0.0+ or 5.0.0+, and PHP 8.1+.
+This version requires Craft CMS 6 (currently in beta) and PHP 8.5+. For Craft CMS 4 or 5, use version 2.x.
 
 ## Quickstart Installation
 
 ```bash
 composer require zaengle/craft-phonehome
-./craft plugin/install phonehome
+php artisan craft:plugin:install phonehome
 ```
-then in `config/phonehome.php` add:
+then in `config/craft/phonehome.php` add:
 
 ```php
 return [
@@ -34,7 +34,7 @@ See the full documentation in the [`docs/`](./docs/index.md) directory of this r
 
 ## What the API Reports
 
-By default, the API returns only the fields the Phone Home dashboard uses: the PHP, Craft and database versions, the operating system, plugins, modules, available updates, npm dependencies, GraphQL, public registration and form features, status checks, the deployed revision and the verification manifest. A site can opt in to the full report, which adds the `meta` section and the rest of `system`, by setting `fullReport` in `config/phonehome.php`. The full report is meant as a troubleshooting aid, and it can only be turned on from the config file:
+By default, the API returns only the fields the Phone Home dashboard uses: the PHP, Craft and database versions, the operating system, plugins, modules, available updates, npm dependencies, GraphQL, public registration and form features, status checks, the deployed revision and the verification manifest. A site can opt in to the full report, which adds the `meta` section and the rest of `system`, by setting `fullReport` in `config/craft/phonehome.php`. The full report is meant as a troubleshooting aid, and it can only be turned on from the config file:
 
 ```php
 return [
@@ -62,7 +62,7 @@ X-Auth-Token: your-token-here
 
 ### Additional Environment Variables
 
-When the full report is turned on, you can include additional environment variables in the API response by setting `additionalEnvKeys` in your `config/phonehome.php`. This setting is read only from the config file, never from the control panel:
+When the full report is turned on, you can include additional environment variables in the API response by setting `additionalEnvKeys` in your `config/craft/phonehome.php`. This setting is read only from the config file, never from the control panel:
 
 ```php
 return [

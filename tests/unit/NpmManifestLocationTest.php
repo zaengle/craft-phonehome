@@ -2,7 +2,7 @@
 
 namespace zaengle\phonehome\tests\unit;
 
-use Craft;
+use CraftCms\Aliases\Aliases;
 use PHPUnit\Framework\TestCase;
 use zaengle\phonehome\enums\NpmStatus;
 use zaengle\phonehome\tests\support\ReportProbe;
@@ -64,7 +64,7 @@ class NpmManifestLocationTest extends TestCase
 
     public function testAManifestAtRootIsFoundAndReportedAsDot(): void
     {
-        Craft::setAlias('@root', $this->repoRoot);
+        Aliases::set('@root', $this->repoRoot);
         $this->writeManifest($this->repoRoot);
         $this->writeLock($this->repoRoot);
 
@@ -81,7 +81,7 @@ class NpmManifestLocationTest extends TestCase
      */
     public function testAManifestOneLevelAboveRootIsFoundAndReportedAsParent(): void
     {
-        Craft::setAlias('@root', $this->repoRoot . '/src');
+        Aliases::set('@root', $this->repoRoot . '/src');
         $this->writeManifest($this->repoRoot);
         $this->writeLock($this->repoRoot);
 
@@ -99,7 +99,7 @@ class NpmManifestLocationTest extends TestCase
      */
     public function testTheLockfileIsResolvedFromTheManifestDirectoryNotRoot(): void
     {
-        Craft::setAlias('@root', $this->repoRoot . '/src');
+        Aliases::set('@root', $this->repoRoot . '/src');
         $this->writeManifest($this->repoRoot);
         $this->writeLock($this->repoRoot, '6.0.3');
         // A decoy lockfile beside @root, which must be ignored.
@@ -113,7 +113,7 @@ class NpmManifestLocationTest extends TestCase
 
     public function testTheSearchStopsAtTheFirstManifestFound(): void
     {
-        Craft::setAlias('@root', $this->repoRoot . '/src');
+        Aliases::set('@root', $this->repoRoot . '/src');
         // Manifests at both levels: the nearer one wins.
         $this->writeManifest($this->repoRoot);
         $this->writeLock($this->repoRoot, '6.0.3');
@@ -128,7 +128,7 @@ class NpmManifestLocationTest extends TestCase
 
     public function testNoManifestAnywhereReportsNoManifestWithANullPath(): void
     {
-        Craft::setAlias('@root', $this->repoRoot . '/src');
+        Aliases::set('@root', $this->repoRoot . '/src');
 
         $info = $this->report->npmInfo();
 
@@ -140,7 +140,7 @@ class NpmManifestLocationTest extends TestCase
 
     public function testAConfiguredRelativeNpmPathWins(): void
     {
-        Craft::setAlias('@root', $this->repoRoot . '/src');
+        Aliases::set('@root', $this->repoRoot . '/src');
         mkdir($this->repoRoot . '/src/nested');
         $this->writeManifest($this->repoRoot . '/src/nested');
         $this->writeLock($this->repoRoot . '/src/nested', '7.7.7');
@@ -158,7 +158,7 @@ class NpmManifestLocationTest extends TestCase
 
     public function testAConfiguredAbsoluteNpmPathIsUsed(): void
     {
-        Craft::setAlias('@root', $this->repoRoot . '/src');
+        Aliases::set('@root', $this->repoRoot . '/src');
         $this->writeManifest($this->repoRoot);
         $this->writeLock($this->repoRoot);
 
@@ -175,7 +175,7 @@ class NpmManifestLocationTest extends TestCase
      */
     public function testAConfiguredNpmPathWithNoManifestReportsNoManifest(): void
     {
-        Craft::setAlias('@root', $this->repoRoot . '/src');
+        Aliases::set('@root', $this->repoRoot . '/src');
         $this->writeManifest($this->repoRoot);
         $this->writeLock($this->repoRoot);
 
@@ -192,7 +192,7 @@ class NpmManifestLocationTest extends TestCase
      */
     public function testTheReportedPathIsNeverAbsolute(): void
     {
-        Craft::setAlias('@root', $this->repoRoot . '/src');
+        Aliases::set('@root', $this->repoRoot . '/src');
         $this->writeManifest($this->repoRoot);
         $this->writeLock($this->repoRoot);
 

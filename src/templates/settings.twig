@@ -18,7 +18,7 @@
 #}
 {% set tokenIsLiteral = settings.tokenStoredAsLiteral %}
 {% set literalError = constant('zaengle\\phonehome\\helpers\\TokenCheck::LITERAL_ERROR')|t('phonehome') %}
-{% set tokenWarning = 'token' in overrides ? configWarning('token') : (tokenIsLiteral ? "A token is saved here as a value, so it is stored in project config. It keeps working for now. Store it in an environment variable and enter it here as `$VARIABLE_NAME`, or set it in `config/phonehome.php`."|t('phonehome') : null) %}
+{% set tokenWarning = 'token' in overrides ? configWarning('token') : (tokenIsLiteral ? "A token is saved here as a value, so it is stored in project config. It keeps working for now. Store it in an environment variable and enter it here as `$VARIABLE_NAME`, or set it in `config/craft/phonehome.php`."|t('phonehome') : null) %}
 {% if settings.tokenTooShort %}
   {% set shortWarning = constant('zaengle\\phonehome\\helpers\\TokenCheck::SHORT_TOKEN_REASON')|t('phonehome') %}
   {% set tokenWarning = tokenWarning ? tokenWarning ~ ' ' ~ shortWarning : shortWarning %}
@@ -28,11 +28,11 @@
   label: "Token"|t('phonehome'),
   id: 'token',
   name: 'token',
-  instructions: "The name of the environment variable holding the token that the calling service will provide in a `X-Auth-Token` header, entered as `$VARIABLE_NAME`. Plugin settings are saved to project config, so the token itself is not accepted here. You can set it in `config/phonehome.php` instead."|t('phonehome'),
+  instructions: "The name of the environment variable holding the token that the calling service will provide in a `X-Auth-Token` header, entered as `$VARIABLE_NAME`. Plugin settings are saved to project config, so the token itself is not accepted here. You can set it in `config/craft/phonehome.php` instead."|t('phonehome'),
   disabled: 'token' in overrides,
   warning: tokenWarning,
   value: 'token' in overrides or tokenIsLiteral ? '' : settings.token,
-  placeholder: 'token' in overrides ? "Set in config/phonehome.php"|t('phonehome') : (tokenIsLiteral ? "A token is saved here directly; replace it with $VARIABLE_NAME"|t('phonehome') : null),
+  placeholder: 'token' in overrides ? "Set in config/craft/phonehome.php"|t('phonehome') : (tokenIsLiteral ? "A token is saved here directly; replace it with $VARIABLE_NAME"|t('phonehome') : null),
   errors: tokenIsLiteral ? settings.getErrors('token')|without(literalError) : settings.getErrors('token'),
   suggestEnvVars: true,
   required: true,
