@@ -2,7 +2,6 @@
 
 namespace zaengle\phonehome\tests\unit;
 
-use craft\db\Table;
 use PHPUnit\Framework\TestCase;
 use zaengle\phonehome\services\Verification;
 
@@ -27,8 +26,8 @@ class MissingCategoryTablesTest extends TestCase
             {
                 return [
                     $this->representativeCategoryUris(),
-                    $this->routableTemplates(Table::CATEGORYGROUPS_SITES, Table::CATEGORIES, 'groupId'),
-                    $this->templatesForUris(Table::CATEGORYGROUPS_SITES, Table::CATEGORIES, 'groupId', ['news']),
+                    $this->routableTemplates('categorygroups_sites', 'categories', 'groupId'),
+                    $this->templatesForUris('categorygroups_sites', 'categories', 'groupId', ['news']),
                     $this->countCategoryUris(),
                 ];
             }

@@ -2,15 +2,13 @@
 
 namespace zaengle\phonehome\services;
 
-use Craft;
-use craft\db\Query;
-use craft\db\Table;
-use craft\helpers\Db;
-use DateTime;
-use Illuminate\Support\Facades\Schema;
+use CraftCms\Cms\Support\Facades\Sites;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\Expression;
+use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Facades\DB;
 use Throwable;
-use yii\base\Component;
-use yii\db\Expression;
 use zaengle\phonehome\helpers\RevisionResolver;
 use zaengle\phonehome\PhoneHome;
 
@@ -25,7 +23,7 @@ use zaengle\phonehome\PhoneHome;
  * reported as invalid with an empty page list, because the failure mode worth designing against is
  * a typo silently reducing coverage while the run still reports a pass.
  */
-class Verification extends Component
+class Verification
 {
     /**
      * @var int The manifest contract version. Increment when the shape of a normalised page
@@ -187,7 +185,7 @@ class Verification extends Component
         try {
             $covered = array_merge(
                 $this->entryTargetsForUris($explicitPaths),
-                $this->templatesForUris(Table::CATEGORYGROUPS_SITES, Table::CATEGORIES, 'groupId', $explicitPaths),
+                $this->templatesForUris('categorygroups_sites', 'categories', 'groupId', $explicitPaths),
             );
         } catch (Throwable $e) {
             $this->logError('Error resolving explicit page templates: ' . $e->getMessage());
@@ -369,14 +367,14 @@ class Verification extends Component
             // permanent coverage gap that no page could ever close.
             $templates = array_values(array_unique(array_merge(
                 array_keys($this->representativeUris()),
-                $this->routableTemplates(Table::CATEGORYGROUPS_SITES, Table::CATEGORIES, 'groupId'),
+                $this->routableTemplates('categorygroups_sites', 'categories', 'groupId'),
             )));
 
             $dormant = $this->dormantTargets();
 
             $matched = array_merge(
                 $this->entryTargetsForUris($uris),
-                $this->templatesForUris(Table::CATEGORYGROUPS_SITES, Table::CATEGORIES, 'groupId', $uris),
+                $this->templatesForUris('categorygroups_sites', 'categories', 'groupId', $uris),
             );
 
             $routableUris = $this->countRoutableUris();
@@ -392,24 +390,40 @@ class Verification extends Component
     /**
      * Base query over one element type's routable rows, shared by the aggregate lookups below.
      */
-    private function routableQuery(string $settingsTable, string $elementTable, string $foreignKey): Query
+    private function routableQuery(string $settingsTable, string $elementTable, string $foreignKey): Builder
     {
-        return (new Query())
-            ->from(['settings' => $settingsTable])
-            ->innerJoin(['el_type' => $elementTable], "[[el_type.$foreignKey]] = [[settings.$foreignKey]]")
-            ->innerJoin(
-                ['elements_sites' => Table::ELEMENTS_SITES],
-                '[[elements_sites.elementId]] = [[el_type.id]] AND [[elements_sites.siteId]] = [[settings.siteId]]',
-            )
-            ->innerJoin(['elements' => Table::ELEMENTS], '[[elements.id]] = [[el_type.id]]')
-            ->where(['settings.hasUrls' => true, 'elements_sites.enabled' => true])
-            ->andWhere(['not', ['elements_sites.uri' => null]])
-            ->andWhere(['not', ['elements_sites.uri' => '']])
-            ->andWhere(['not', ['settings.template' => null]])
-            ->andWhere(['not', ['settings.template' => '']])
-            ->andWhere(['elements.dateDeleted' => null, 'elements.revisionId' => null, 'elements.draftId' => null])
-            ->andWhere(['elements.enabled' => true])
-            ->andWhere(['elements_sites.siteId' => $this->currentSiteId()]);
+        return $this->connection()->table("$settingsTable as settings")
+            ->join("$elementTable as el_type", "el_type.$foreignKey", '=', "settings.$foreignKey")
+            ->join('elements_sites as elements_sites', function(JoinClause $join) {
+                $join->on('elements_sites.elementId', '=', 'el_type.id')
+                    ->on('elements_sites.siteId', '=', 'settings.siteId');
+            })
+            ->join('elements as elements', 'elements.id', '=', 'el_type.id')
+            ->where('settings.hasUrls', true)
+            ->where('elements_sites.enabled', true)
+            ->whereNotNull('elements_sites.uri')
+            ->where('elements_sites.uri', '!=', '')
+            ->whereNotNull('settings.template')
+            ->where('settings.template', '!=', '')
+            ->whereNull('elements.dateDeleted')
+            ->whereNull('elements.revisionId')
+            ->whereNull('elements.draftId')
+            ->where('elements.enabled', true)
+            ->where('elements_sites.siteId', $this->currentSiteId());
+    }
+
+    /** Overridable so the queries can be run against a test database. */
+    protected function connection(): Connection
+    {
+        return DB::connection();
+    }
+
+    /** MIN() over a column, quoted and prefixed as the connection's grammar requires. */
+    private function lowestUri(): Expression
+    {
+        $column = $this->connection()->getQueryGrammar()->wrap('elements_sites.uri');
+
+        return new Expression("MIN($column) as uri");
     }
 
     /**
@@ -420,9 +434,9 @@ class Verification extends Component
      * templates from all of them, and a generated path that belongs to a different domain
      * altogether -- which the runner then reports as off-origin or as a 404.
      */
-    private function currentSiteId(): int
+    protected function currentSiteId(): int
     {
-        return Craft::$app->getSites()->getCurrentSite()->id;
+        return Sites::getCurrentSite()->id;
     }
 
     /**
@@ -431,13 +445,14 @@ class Verification extends Component
      * An expired or future-dated entry keeps its enabled URI row, so counting those as coverage
      * names pages that 404. Two of the pages picked by hand for this pilot did exactly that.
      */
-    private function liveEntriesQuery(): Query
+    private function liveEntriesQuery(): Builder
     {
-        $now = Db::prepareDateForDb(new DateTime());
+        // Craft stores dates in UTC
+        $now = gmdate('Y-m-d H:i:s');
 
-        return $this->routableQuery(Table::SECTIONS_SITES, Table::ENTRIES, 'sectionId')
-            ->andWhere(['or', ['el_type.postDate' => null], ['<=', 'el_type.postDate', $now]])
-            ->andWhere(['or', ['el_type.expiryDate' => null], ['>', 'el_type.expiryDate', $now]]);
+        return $this->routableQuery('sections_sites', 'entries', 'sectionId')
+            ->where(fn(Builder $query) => $query->whereNull('el_type.postDate')->orWhere('el_type.postDate', '<=', $now))
+            ->where(fn(Builder $query) => $query->whereNull('el_type.expiryDate')->orWhere('el_type.expiryDate', '>', $now));
     }
 
     /**
@@ -460,10 +475,10 @@ class Verification extends Component
     }
 
     /** Live entries, with the entry type that decides what their section template renders. */
-    private function entryTargetsQuery(): Query
+    private function entryTargetsQuery(): Builder
     {
         return $this->liveEntriesQuery()
-            ->innerJoin(['entrytypes' => Table::ENTRYTYPES], '[[entrytypes.id]] = [[el_type.typeId]]');
+            ->join('entrytypes as entrytypes', 'entrytypes.id', '=', 'el_type.typeId');
     }
 
     /**
@@ -474,13 +489,10 @@ class Verification extends Component
     protected function representativeUris(): array
     {
         $rows = $this->entryTargetsQuery()
-            ->select([
-                'template' => 'settings.template',
-                'typeHandle' => 'entrytypes.handle',
-                'uri' => new Expression('MIN([[elements_sites.uri]])'),
-            ])
-            ->groupBy(['settings.template', 'entrytypes.handle'])
-            ->all();
+            ->select(['settings.template as template', 'entrytypes.handle as typeHandle', $this->lowestUri()])
+            ->groupBy('settings.template', 'entrytypes.handle')
+            ->get()
+            ->map(fn(object $row) => (array)$row);
 
         $byTarget = [];
 
@@ -508,10 +520,11 @@ class Verification extends Component
             return [];
         }
 
-        $rows = $this->routableQuery(Table::CATEGORYGROUPS_SITES, Table::CATEGORIES, 'groupId')
-            ->select(['template' => 'settings.template', 'uri' => new Expression('MIN([[elements_sites.uri]])')])
-            ->groupBy(['settings.template'])
-            ->all();
+        $rows = $this->routableQuery('categorygroups_sites', 'categories', 'groupId')
+            ->select(['settings.template as template', $this->lowestUri()])
+            ->groupBy('settings.template')
+            ->get()
+            ->map(fn(object $row) => (array)$row);
 
         $byTemplate = [];
 
@@ -536,11 +549,12 @@ class Verification extends Component
      */
     protected function dormantTargets(): array
     {
-        $rows = $this->routableQuery(Table::SECTIONS_SITES, Table::ENTRIES, 'sectionId')
-            ->innerJoin(['entrytypes' => Table::ENTRYTYPES], '[[entrytypes.id]] = [[el_type.typeId]]')
-            ->select(['template' => 'settings.template', 'typeHandle' => 'entrytypes.handle'])
+        $rows = $this->routableQuery('sections_sites', 'entries', 'sectionId')
+            ->join('entrytypes as entrytypes', 'entrytypes.id', '=', 'el_type.typeId')
+            ->select(['settings.template as template', 'entrytypes.handle as typeHandle'])
             ->distinct()
-            ->all();
+            ->get()
+            ->map(fn(object $row) => (array)$row);
 
         $all = [];
 
@@ -561,14 +575,14 @@ class Verification extends Component
      */
     protected function routableTemplates(string $settingsTable, string $elementTable, string $foreignKey): array
     {
-        if ($settingsTable === Table::CATEGORYGROUPS_SITES && !$this->hasCategoryTables()) {
+        if ($settingsTable === 'categorygroups_sites' && !$this->hasCategoryTables()) {
             return [];
         }
 
         return $this->routableQuery($settingsTable, $elementTable, $foreignKey)
-            ->select(['settings.template'])
             ->distinct()
-            ->column();
+            ->pluck('settings.template')
+            ->all();
     }
 
     /**
@@ -583,11 +597,11 @@ class Verification extends Component
             return [];
         }
 
-        $rows = $this->liveEntriesQuery()
-            ->innerJoin(['entrytypes' => Table::ENTRYTYPES], '[[entrytypes.id]] = [[el_type.typeId]]')
-            ->select(['uri' => 'elements_sites.uri', 'template' => 'settings.template', 'typeHandle' => 'entrytypes.handle'])
-            ->andWhere(['elements_sites.uri' => $uris])
-            ->all();
+        $rows = $this->entryTargetsQuery()
+            ->select(['elements_sites.uri as uri', 'settings.template as template', 'entrytypes.handle as typeHandle'])
+            ->whereIn('elements_sites.uri', $uris)
+            ->get()
+            ->map(fn(object $row) => (array)$row);
 
         $targets = [];
 
@@ -606,19 +620,21 @@ class Verification extends Component
      */
     protected function templatesForUris(string $settingsTable, string $elementTable, string $foreignKey, array $uris): array
     {
-        if ($uris === [] || ($settingsTable === Table::CATEGORYGROUPS_SITES && !$this->hasCategoryTables())) {
+        if ($uris === [] || ($settingsTable === 'categorygroups_sites' && !$this->hasCategoryTables())) {
             return [];
         }
 
         return $this->routableQuery($settingsTable, $elementTable, $foreignKey)
-            ->select(['elements_sites.uri AS uri', 'settings.template AS template'])
-            ->andWhere(['elements_sites.uri' => $uris])
-            ->pairs();
+            ->select(['elements_sites.uri as uri', 'settings.template as template'])
+            ->whereIn('elements_sites.uri', $uris)
+            ->get()
+            ->pluck('template', 'uri')
+            ->all();
     }
 
-    private function countRoutableUris(): int
+    protected function countRoutableUris(): int
     {
-        return (int)$this->liveEntriesQuery()->count('[[elements_sites.id]]')
+        return $this->liveEntriesQuery()->count('elements_sites.id')
             + $this->countCategoryUris();
     }
 
@@ -628,7 +644,7 @@ class Verification extends Component
             return 0;
         }
 
-        return (int)$this->routableQuery(Table::CATEGORYGROUPS_SITES, Table::CATEGORIES, 'groupId')->count('[[elements_sites.id]]');
+        return $this->routableQuery('categorygroups_sites', 'categories', 'groupId')->count('elements_sites.id');
     }
 
     /**
@@ -637,7 +653,9 @@ class Verification extends Component
      */
     protected function hasCategoryTables(): bool
     {
-        return Schema::hasTable('categories') && Schema::hasTable('categorygroups_sites');
+        $schema = $this->connection()->getSchemaBuilder();
+
+        return $schema->hasTable('categories') && $schema->hasTable('categorygroups_sites');
     }
 
     /**
