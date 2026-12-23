@@ -82,21 +82,18 @@ These values are included in the `meta` section of the API response. Only the fu
 
 ### Custom Status Checks
 
-You can register custom status checks to monitor application-specific health metrics. Status checks are registered via Craft's event system:
+You can register custom status checks to monitor application-specific health metrics. Listen for `RegisterStatusChecksEvent`, for example in your app's `AppServiceProvider::boot()`:
 
 ```php
-use yii\base\Event;
-use zaengle\phonehome\services\Report;
+use Illuminate\Support\Facades\Event;
 use zaengle\phonehome\events\RegisterStatusChecksEvent;
 
-Event::on(
-    Report::class,
-    Report::EVENT_REGISTER_STATUS_CHECKS,
-    function(RegisterStatusChecksEvent $event) {
-        $event->checks[] = MyCustomStatusCheck::class;
-    }
-);
+Event::listen(function(RegisterStatusChecksEvent $event) {
+    $event->checks[] = MyCustomStatusCheck::class;
+});
 ```
+
+Upgrading from an earlier version: `Report::EVENT_REGISTER_STATUS_CHECKS` and the `yii\base\Event` registration no longer exist. Move your registration to the listener above. A site that keeps the old code gets an error for the missing constant.
 
 Your status check class must implement `StatusCheckInterface`:
 

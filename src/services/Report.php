@@ -23,6 +23,7 @@ use zaengle\phonehome\enums\NpmStatus;
 use zaengle\phonehome\events\RegisterStatusChecksEvent;
 use zaengle\phonehome\helpers\RevisionResolver;
 use zaengle\phonehome\PhoneHome;
+use zaengle\phonehome\statuschecks\QueueStatusCheck;
 use zaengle\phonehome\statuschecks\StatusCheckInterface;
 use function CraftCms\Cms\normalizeVersion;
 
@@ -41,11 +42,6 @@ use function CraftCms\Cms\normalizeVersion;
  */
 class Report extends Component
 {
-    /**
-     * @event RegisterStatusChecksEvent The event that is triggered when registering status checks
-     */
-    public const EVENT_REGISTER_STATUS_CHECKS = 'registerStatusChecks';
-
     /**
      * @var int How many parent directories above @root to search for package.json. One level covers
      * the common Craft layout where the CMS lives in a subdirectory of the repository.
@@ -1334,9 +1330,9 @@ class Report extends Component
 
     private function getStatusChecks(): array
     {
-        // Create and trigger the event to allow registration of status checks
-        $event = new RegisterStatusChecksEvent();
-        $this->trigger(self::EVENT_REGISTER_STATUS_CHECKS, $event);
+        // The built-in check is listed first. Listeners add theirs after it.
+        $event = new RegisterStatusChecksEvent([QueueStatusCheck::class]);
+        event($event);
 
         // Collect results from all registered checks
         $results = [];

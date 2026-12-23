@@ -2,8 +2,6 @@
 
 namespace zaengle\phonehome\tests\support;
 
-use yii\caching\ArrayCache;
-
 /**
  * Records the keys, values and durations written to it.
  */
@@ -18,12 +16,12 @@ class RecordingCache extends ArrayCache
     /** @var list<mixed> */
     public array $values = [];
 
-    public function set($key, $value, $duration = null, $dependency = null)
+    public function set($key, $value, $ttl = null): bool
     {
         $this->keys[] = $key;
-        $this->durations[] = $duration;
+        $this->durations[] = $ttl;
         $this->values[] = $value;
 
-        return parent::set($key, $value, $duration, $dependency);
+        return parent::set($key, $value, $ttl);
     }
 }

@@ -2,7 +2,6 @@
 
 namespace zaengle\phonehome;
 
-use Craft;
 use CraftCms\Cms\Cp\SelectOptions;
 use CraftCms\Cms\Plugin\Plugin as BasePlugin;
 use CraftCms\Cms\Route\Routes;
@@ -13,14 +12,12 @@ use CraftCms\Cms\Ui\Nodes\Heading;
 use CraftCms\Cms\Ui\Ui;
 use CraftCms\Cms\Ui\UiContext;
 use Illuminate\Contracts\Foundation\CachesRoutes;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
-use yii\base\Event;
-use zaengle\phonehome\events\RegisterStatusChecksEvent;
 use zaengle\phonehome\models\Settings;
 use zaengle\phonehome\services\Features;
 use zaengle\phonehome\services\Report;
 use zaengle\phonehome\services\Verification;
-use zaengle\phonehome\statuschecks\QueueStatusCheck;
 use zaengle\phonehome\traits\HasOwnLogFile;
 use function CraftCms\Cms\t;
 
@@ -73,10 +70,7 @@ class PhoneHome extends BasePlugin
         self::$plugin = $this;
 
         $this->registerSiteActionRoutes();
-        $this->attachEventHandlers();
         $this->warnAboutRemovedSettings();
-
-        self::info('PhoneHome plugin initialized');
     }
 
     /**
@@ -207,7 +201,7 @@ class PhoneHome extends BasePlugin
 
         try {
             // add() only succeeds when the key is absent, so one request a day gets to write.
-            $due = Craft::$app->getCache()->add('phonehome:removed-settings-warning', true, 86400);
+            $due = Cache::add('phonehome:removed-settings-warning', true, 86400);
         } catch (\Throwable) {
             $due = true;
         }
@@ -229,19 +223,5 @@ class PhoneHome extends BasePlugin
             ->middleware(['craft', 'craft.web'])
             ->prefix($routes->joinRoutePrefix([$routes->actionTriggerRoutePrefix(), $this->handle]))
             ->group(dirname(__DIR__) . '/routes/site-actions.php');
-    }
-
-    private function attachEventHandlers(): void
-    {
-        Event::on(
-            Report::class,
-            Report::EVENT_REGISTER_STATUS_CHECKS,
-            function(RegisterStatusChecksEvent $event) {
-                // Register the built-in queue status check
-                $event->checks[] = QueueStatusCheck::class;
-            },
-            // Prepended: plugins boot after the site, and the built-in check is listed first
-            append: false,
-        );
     }
 }

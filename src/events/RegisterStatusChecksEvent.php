@@ -2,21 +2,16 @@
 
 namespace zaengle\phonehome\events;
 
-use yii\base\Event;
-
 /**
- * RegisterStatusChecksEvent class
- *
- * This event is triggered when the plugin collects status checks,
- * allowing other plugins or modules to register their own custom status checks.
- *
- * @property array $checks Array of status check class names that implement StatusCheckInterface
+ * Dispatched when the plugin collects status checks, so that the site or another plugin can add its
+ * own. Listen for it with Laravel's `Event::listen()`.
  */
-class RegisterStatusChecksEvent extends Event
+class RegisterStatusChecksEvent
 {
     /**
-     * @var array Array of status check class names (fully qualified)
-     * Each class must implement StatusCheckInterface
+     * @param array<class-string> $checks Status check class names, each implementing StatusCheckInterface
      */
-    public array $checks = [];
+    public function __construct(public array $checks = [])
+    {
+    }
 }

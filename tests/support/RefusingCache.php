@@ -2,19 +2,17 @@
 
 namespace zaengle\phonehome\tests\support;
 
-use yii\caching\ArrayCache;
-
 /**
  * Reads nothing and refuses to store anything.
  */
 class RefusingCache extends ArrayCache
 {
-    public function get($key)
+    public function get($key, $default = null): mixed
     {
-        return false;
+        return $default;
     }
 
-    public function set($key, $value, $duration = null, $dependency = null)
+    public function set($key, $value, $ttl = null): bool
     {
         return false;
     }

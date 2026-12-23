@@ -9,8 +9,8 @@ use Solspace\Freeform\Integrations\AI\Fields\AiField;
 use Solspace\Freeform\Integrations\AI\OpenAI\OpenAI;
 use Solspace\Freeform\Integrations\PaymentGateways\Stripe\Fields\StripeField;
 use Solspace\Freeform\Integrations\PaymentGateways\Stripe\Stripe as FreeformStripe;
-use yii\caching\ArrayCache;
-use yii\caching\CacheInterface;
+use zaengle\phonehome\tests\support\ArrayCache;
+use Illuminate\Contracts\Cache\Repository;
 use zaengle\phonehome\services\Features;
 use zaengle\phonehome\tests\support\custom\MemberSignup;
 use zaengle\phonehome\tests\support\FailingCache;
@@ -259,15 +259,15 @@ class FeaturesTest extends TestCase
         ];
     }
 
-    private function features(array $plugins, bool $gql = false, array $token = [], array $schemas = [], ?CacheInterface $cache = null): Features
+    private function features(array $plugins, bool $gql = false, array $token = [], array $schemas = [], ?Repository $cache = null): Features
     {
         return new class($plugins, $gql, $token, $schemas, $cache ?? new ArrayCache()) extends Features {
-            public function __construct(private array $plugins, private bool $gql, private array $token, private array $schemaList, private CacheInterface $store)
+            public function __construct(private array $plugins, private bool $gql, private array $token, private array $schemaList, private Repository $store)
             {
                 parent::__construct();
             }
 
-            protected function cache(): CacheInterface
+            protected function cache(): Repository
             {
                 return $this->store;
             }

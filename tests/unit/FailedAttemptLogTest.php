@@ -4,7 +4,7 @@ namespace zaengle\phonehome\tests\unit;
 
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
-use yii\caching\ArrayCache;
+use zaengle\phonehome\tests\support\ArrayCache;
 use zaengle\phonehome\helpers\FailedAttemptLog;
 use zaengle\phonehome\tests\support\FailingCache;
 use zaengle\phonehome\tests\support\RecordingCache;

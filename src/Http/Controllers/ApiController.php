@@ -2,7 +2,6 @@
 
 namespace zaengle\phonehome\Http\Controllers;
 
-use Craft;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -94,7 +93,7 @@ class ApiController
     private function logRejection(Request $request, ?string $provided, ?string $configured): void
     {
         $ip = $request->ip() ?? 'unknown';
-        $log = new FailedAttemptLog(Craft::$app->getCache());
+        $log = new FailedAttemptLog(app('cache.store'));
 
         if ($configured !== null && $configured !== '' && TokenCheck::isShort($configured)) {
             if ($log->shouldLogConfigProblem('short-token')) {

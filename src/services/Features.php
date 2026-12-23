@@ -2,15 +2,14 @@
 
 namespace zaengle\phonehome\services;
 
-use Craft;
 use CraftCms\Cms\Gql\Settings as GqlSettings;
 use CraftCms\Cms\Support\DateTimeHelper;
 use CraftCms\Cms\Support\Facades\Gql;
 use CraftCms\Cms\Support\Facades\Plugins;
 use CraftCms\Cms\Support\Facades\ProjectConfig;
+use Illuminate\Contracts\Cache\Repository;
 use Throwable;
 use yii\base\Component;
-use yii\caching\CacheInterface;
 use zaengle\phonehome\helpers\FormFeatures;
 use zaengle\phonehome\PhoneHome;
 
@@ -51,11 +50,11 @@ class Features extends Component
     {
         // A cache that is down must not take the report with it
         // The key names the form plugin versions, so installing or removing one is seen at once
-        $key = [
+        $key = implode('|', [
             self::CACHE_KEY,
             $this->attempt(fn() => $this->getPlugin('formie')?->getVersion()),
             $this->attempt(fn() => $this->getPlugin('freeform')?->getVersion()),
-        ];
+        ]);
         $cached = $this->attempt(fn() => $this->cache()->get($key));
 
         if (is_array($cached)) {
@@ -84,9 +83,9 @@ class Features extends Component
         return $scan;
     }
 
-    protected function cache(): CacheInterface
+    protected function cache(): Repository
     {
-        return Craft::$app->getCache();
+        return app('cache.store');
     }
 
     /**

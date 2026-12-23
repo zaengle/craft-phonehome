@@ -3,8 +3,7 @@
 namespace zaengle\phonehome\tests\support;
 
 use RuntimeException;
-use yii\caching\ArrayCache;
-use yii\caching\CacheInterface;
+use Illuminate\Contracts\Cache\Repository;
 use zaengle\phonehome\helpers\FormFeatures;
 use zaengle\phonehome\services\Features;
 
@@ -32,7 +31,7 @@ class FeaturesProbe extends Features
         return false;
     }
 
-    protected function cache(): CacheInterface
+    protected function cache(): Repository
     {
         return new ArrayCache();
     }

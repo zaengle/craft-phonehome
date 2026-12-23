@@ -3,8 +3,8 @@
 namespace zaengle\phonehome\helpers;
 
 use Closure;
+use Illuminate\Contracts\Cache\Repository;
 use Throwable;
-use yii\caching\CacheInterface;
 
 /**
  * Decides when a log line about a failed authentication attempt may be written, so that repeated
@@ -37,11 +37,11 @@ class FailedAttemptLog
     private ?Throwable $failure = null;
 
     /**
-     * @param CacheInterface $cache The cache that records when each line was last written
+     * @param Repository $cache The cache that records when each line was last written
      * @param (Closure(): int)|null $clock Returns the current Unix time. Defaults to time().
      */
     public function __construct(
-        private CacheInterface $cache,
+        private Repository $cache,
         ?Closure $clock = null,
     ) {
         $this->clock = $clock ?? fn(): int => time();
