@@ -1,0 +1,16 @@
+# Only what a site needs is included in the Composer package: the plugin's source, its metadata,
+# the example config, the licence and the documentation a site reads first.
+/.auto-changelog    export-ignore
+/.github            export-ignore
+/.gitattributes     export-ignore
+/.gitignore         export-ignore
+/CLAUDE.md          export-ignore
+/composer.lock      export-ignore
+/DEVELOPMENT.md     export-ignore
+/docs               export-ignore
+/ecs.php            export-ignore
+/package.json       export-ignore
+/package-lock.json  export-ignore
+/phpstan.neon       export-ignore
+/phpunit.xml        export-ignore
+/tests              export-ignore

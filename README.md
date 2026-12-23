@@ -18,13 +18,32 @@ then in `config/phonehome.php` add:
 
 ```php
 return [
-     'token' => getenv('PHONEHOME_TOKEN'), // Your secure token from Zaengle Phone Home service
+     // Your secure token from the Zaengle Phone Home service. Keep the single quotes: the value is
+     // the name of the environment variable, which the plugin resolves when it checks a request.
+     'token' => '$PHONEHOME_TOKEN',
 ];
 ```
 
+Use a random token of at least 32 characters, for example the output of `openssl rand -hex 32`. A shorter token is refused, and the site rejects every request until the token is replaced.
+
+The plugin's settings page also accepts the token, but only as an environment variable reference such as `$PHONEHOME_TOKEN`, so that the token is kept out of project config.
+
 ## Documentation
 
-[See the full documentation online](https://craft-phonehome-docs.zaengle.com/) or in the [`docs/`](./docs/index.md) directory of this repository.
+See the full documentation in the [`docs/`](./docs/index.md) directory of this repository.
+
+## What the API Reports
+
+By default, the API returns only the fields the Phone Home dashboard uses: the PHP, Craft and database versions, the operating system, plugins, modules, available updates, npm dependencies, GraphQL, public registration and form features, status checks, the deployed revision and the verification manifest. A site can opt in to the full report, which adds the `meta` section and the rest of `system`, by setting `fullReport` in `config/phonehome.php`. The full report is meant as a troubleshooting aid, and it can only be turned on from the config file:
+
+```php
+return [
+    'token' => '$PHONEHOME_TOKEN',
+    'fullReport' => true,
+];
+```
+
+See the [API documentation](./docs/03-api.md#default-and-full-reports) for the exact fields in each report.
 
 ## API Schema
 
@@ -43,11 +62,12 @@ X-Auth-Token: your-token-here
 
 ### Additional Environment Variables
 
-You can configure the plugin to include additional environment variables in the API response by setting `additionalEnvKeys` in your `config/phonehome.php`:
+When the full report is turned on, you can include additional environment variables in the API response by setting `additionalEnvKeys` in your `config/phonehome.php`. This setting is read only from the config file, never from the control panel:
 
 ```php
 return [
-    'token' => getenv('PHONEHOME_TOKEN'),
+    'token' => '$PHONEHOME_TOKEN',
+    'fullReport' => true,
     'additionalEnvKeys' => [
         'MY_CUSTOM_ENV_VAR',
         'DEPLOYMENT_ID',
@@ -56,7 +76,7 @@ return [
 ];
 ```
 
-These values will be included in the `meta` section of the API response, making it easy to include deployment-specific information alongside the standard system metrics.
+These values are included in the `meta` section of the API response. Only the full report carries `meta`, so this setting has no effect unless `fullReport` is also `true`. A value whose name looks sensitive is masked, and credentials are stripped from URL values.
 
 ## Extensibility
 
