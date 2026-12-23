@@ -95,7 +95,6 @@ class CraftSixReportTest extends TestCase
 
             public function __construct(private Updates $service)
             {
-                parent::__construct();
             }
 
             public function secretsIn(array $config): array

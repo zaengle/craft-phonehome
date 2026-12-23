@@ -15,9 +15,8 @@ class ReportShapeProbe extends Report
     /** @var string[] The sections whose builder was called. */
     public array $built = [];
 
-    public function __construct(public bool $fullReport = false, array $config = [])
+    public function __construct(public bool $fullReport = false)
     {
-        parent::__construct($config);
     }
 
     /**

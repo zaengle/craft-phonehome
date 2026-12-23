@@ -4,21 +4,22 @@ namespace zaengle\phonehome\services;
 
 use Composer\InstalledVersions;
 use Craft;
-use craft\helpers\App;
-use craft\helpers\Json;
 use CraftCms\Aliases\Aliases;
 use CraftCms\Cms\Cms;
 use CraftCms\Cms\Database\ConnectionConfig;
 use CraftCms\Cms\Edition;
+use CraftCms\Cms\Support\Composer;
 use CraftCms\Cms\Support\Env;
 use CraftCms\Cms\Support\Facades\Images;
 use CraftCms\Cms\Support\Facades\Plugins;
+use CraftCms\Cms\Support\Facades\ProjectConfig;
 use CraftCms\Cms\Support\PHP;
+use CraftCms\Cms\Support\Security;
 use CraftCms\Cms\Update\Updates;
+use Illuminate\Support\Facades\DB;
 use OutOfBoundsException;
 use Throwable;
 use yii\base\Arrayable;
-use yii\base\Component;
 use zaengle\phonehome\enums\NpmStatus;
 use zaengle\phonehome\events\RegisterStatusChecksEvent;
 use zaengle\phonehome\helpers\RevisionResolver;
@@ -40,7 +41,7 @@ use function CraftCms\Cms\normalizeVersion;
  * @property-read array $npmInfo
  * @property-read array $info
  */
-class Report extends Component
+class Report
 {
     /**
      * @var int How many parent directories above @root to search for package.json. One level covers
@@ -171,10 +172,11 @@ class Report extends Component
             'php_version' => fn() => PHP::version(),
             'craft_version' => fn() => Cms::version(),
             'craft_edition' => fn() => $this->getCraftEdition(),
-            'ip_address' => fn() => Craft::$app->getRequest()->getRemoteIP() ?? 'unknown',
+            // The connecting address, not one taken from a proxy header
+            'ip_address' => fn() => request()->server('REMOTE_ADDR') ?? 'unknown',
             'environment' => fn() => Env::get('CRAFT_ENVIRONMENT') ?? 'unknown',
             'dev_mode' => fn() => app()->hasDebugModeEnabled(),
-            'composer_lock_updated' => fn() => $this->fileUpdatedAt(Craft::$app->getComposer()->getLockPath()),
+            'composer_lock_updated' => fn() => $this->fileUpdatedAt(app(Composer::class)->getLockPath()),
             'revision' => fn() => $this->getRevisionInfo(),
             'npm' => fn() => $this->getNpmInfo(),
             'system' => fn(bool $full) => $this->getSystemInfo($full),
@@ -350,7 +352,7 @@ class Report extends Component
      */
     protected function mailTransportSecrets(): array
     {
-        $settings = App::mailSettings()->transportSettings;
+        $settings = ProjectConfig::get('email.transportSettings');
 
         return $this->sensitiveValues(array_map(
             fn($value) => is_string($value) ? Env::parse($value) : $value,
@@ -534,7 +536,7 @@ class Report extends Component
      */
     protected function redactIfSensitive(string $key, mixed $value): mixed
     {
-        return Craft::$app->getSecurity()->redactIfSensitive($key, $value);
+        return app(Security::class)->redactIfSensitive($key, $value);
     }
 
     /**
@@ -589,7 +591,7 @@ class Report extends Component
 
         try {
             $packageJson = file_get_contents($manifestDir . DIRECTORY_SEPARATOR . 'package.json');
-            $package = $packageJson !== false ? Json::decode($packageJson) : null;
+            $package = $packageJson !== false ? json_decode($packageJson, true, flags: JSON_THROW_ON_ERROR) : null;
 
             if (!is_array($package)) {
                 $this->logError("Unable to read or parse package.json at '$manifestPath'.");
@@ -780,7 +782,7 @@ class Report extends Component
     {
         try {
             $lockJson = file_get_contents($lockPath);
-            $lock = $lockJson !== false ? Json::decode($lockJson) : null;
+            $lock = $lockJson !== false ? json_decode($lockJson, true, flags: JSON_THROW_ON_ERROR) : null;
 
             return is_array($lock) ? $lock : null;
         } catch (\Throwable $e) {
@@ -888,7 +890,7 @@ class Report extends Component
 
             return (new RevisionResolver(
                 root: (string)Aliases::get('@root'),
-                lockPath: Craft::$app->getComposer()->getLockPath(),
+                lockPath: app(Composer::class)->getLockPath(),
                 configuredEnv: is_string($env) ? $env : null,
                 configuredFile: is_string($file) ? $file : null,
                 env: fn(string $name): mixed => Env::get($name),
@@ -972,7 +974,7 @@ class Report extends Component
 
         // Try to add additional dependency versions if InstalledVersions is available
         if (!class_exists(InstalledVersions::class, false)) {
-            $path = Craft::$app->getPath()->getVendorPath() . DIRECTORY_SEPARATOR . 'composer' . DIRECTORY_SEPARATOR . 'InstalledVersions.php';
+            $path = base_path('vendor') . DIRECTORY_SEPARATOR . 'composer' . DIRECTORY_SEPARATOR . 'InstalledVersions.php';
             if (file_exists($path)) {
                 require $path;
             }
@@ -989,10 +991,12 @@ class Report extends Component
 
     protected function getDatabaseInfo(): array
     {
-        $db = Craft::$app->getDb();
+        $db = DB::connection();
+
         return [
-            'name' => $db->getDriverLabel(),
-            'version' => normalizeVersion($db->getSchema()->getServerVersion()),
+            // MariaDB, MySQL or PostgreSQL
+            'name' => $db->getDriverTitle(),
+            'version' => normalizeVersion($db->getServerVersion()),
             'row_formats' => $this->getRowFormatInfo(),
         ];
     }
@@ -1008,19 +1012,19 @@ class Report extends Component
      */
     protected function getRowFormatInfo(): ?array
     {
-        $db = Craft::$app->getDb();
+        $db = DB::connection();
 
-        if (!$db->getIsMysql()) {
+        if (!in_array($db->getDriverName(), ['mysql', 'mariadb'], true)) {
             return null;
         }
 
         try {
-            $rows = $db->createCommand(
+            $rows = array_map(fn(object $row) => (array)$row, $db->select(
                 'select table_name as tableName, row_format as rowFormat
                  from information_schema.tables
-                 where table_schema = database() and engine = :engine',
-                [':engine' => 'InnoDB'],
-            )->queryAll();
+                 where table_schema = database() and engine = ?',
+                ['InnoDB'],
+            ));
         } catch (\Throwable $e) {
             $this->logError('Error reading table row formats: ' . $e->getMessage());
 
